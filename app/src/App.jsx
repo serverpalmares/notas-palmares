@@ -82,7 +82,7 @@ export function App() {
           <Route path="/aulas" element={<AulasPage />} />
 
           {/* Coordenação — coord + admin */}
-          <Route element={<RequireRole allow={['administrador', 'coord_serie', 'coord_area']} />}>
+          <Route element={<RequireRole allow={['administrador', 'coordenador_serie', 'coordenador_area']} />}>
             <Route path="/alertas" element={<AlertasPage />} />
           </Route>
 
