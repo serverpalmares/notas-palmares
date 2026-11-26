@@ -9,16 +9,16 @@ import { Shield, Search } from 'lucide-react';
 const perfilColor = {
   administrador: 'blue',
   professor: 'green',
-  coord_serie: 'yellow',
-  coord_area: 'orange',
+  coordenador_serie: 'yellow',
+  coordenador_area: 'orange',
   secretaria: 'gray',
 };
 
 const perfilLabel = {
   administrador: 'Admin',
   professor: 'Professor',
-  coord_serie: 'Coord. Série',
-  coord_area: 'Coord. Área',
+  coordenador_serie: 'Coord. Série',
+  coordenador_area: 'Coord. Área',
   secretaria: 'Secretaria',
 };
 
