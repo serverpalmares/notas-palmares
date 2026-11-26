@@ -1,0 +1,77 @@
+@import "tailwindcss";
+
+/* ============================================================
+   Notas Palmares — Tailwind Theme (Identidade Visual Palmares)
+   ============================================================ */
+
+@theme {
+  /* Cores principais */
+  --color-palm-offwhite: #F2F2F2;
+  --color-palm-verde-escuro: #016552;
+  --color-palm-verde-claro: #00C47D;
+  --color-palm-amarelo: #E6FFBF;
+  --color-palm-azul-claro: #D1E3FF;
+  --color-palm-azul-escuro: #004D93;
+  --color-palm-laranja-claro: #FFC27D;
+  --color-palm-laranja-escuro: #FF714C;
+
+  /* Tipografia */
+  --font-poppins: 'Poppins', sans-serif;
+
+  /* Sombras */
+  --shadow-card: 0 1px 3px rgba(0, 0, 0, 0.08), 0 1px 2px rgba(0, 0, 0, 0.06);
+  --shadow-card-hover: 0 4px 12px rgba(0, 0, 0, 0.1), 0 2px 4px rgba(0, 0, 0, 0.06);
+  --shadow-dropdown: 0 10px 25px rgba(0, 0, 0, 0.12), 0 4px 10px rgba(0, 0, 0, 0.08);
+
+  /* Border radius */
+  --radius-card: 0.75rem;
+  --radius-btn: 0.5rem;
+  --radius-input: 0.5rem;
+  --radius-badge: 9999px;
+}
+
+/* ============================================================
+   Base styles
+   ============================================================ */
+
+body {
+  min-height: 100dvh;
+}
+
+/* Scrollbar styling */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(1, 101, 82, 0.2);
+  border-radius: 3px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(1, 101, 82, 0.4);
+}
+
+/* Focus ring global */
+*:focus-visible {
+  outline: 2px solid var(--color-palm-verde-claro);
+  outline-offset: 2px;
+}
+
+/* Input base */
+input, select, textarea {
+  font-family: var(--font-poppins);
+}
+
+/* Table striped rows */
+.table-striped tbody tr:nth-child(even) {
+  background-color: rgba(1, 101, 82, 0.03);
+}
+
+/* Print styles */
+@media print {
+  .no-print { display: none !important; }
+  body { background: white; }
+}

@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 80" fill="none">
+  <!-- Logo Horizontal — Colégio Palmares -->
+
+  <!-- Palmeira ícone (escala reduzida) -->
+  <g transform="translate(8, 4) scale(0.14)">
+    <!-- Tronco -->
+    <path d="M256 480 C252 480, 240 380, 238 320 C236 280, 234 240, 240 200 C244 172, 250 160, 256 160 C262 160, 268 172, 272 200 C278 240, 276 280, 274 320 C272 380, 260 480, 256 480Z" fill="#016552"/>
+    <!-- Folha central (Verde Claro) -->
+    <path d="M256 168 C256 168, 252 120, 240 80 C228 40, 210 16, 200 8 C210 4, 230 12, 248 40 C256 54, 260 80, 260 100 C260 120, 258 148, 256 168Z" fill="#00C47D"/>
+    <path d="M256 168 C256 168, 260 120, 272 80 C284 40, 302 16, 312 8 C302 4, 282 12, 264 40 C256 54, 252 80, 252 100 C252 120, 254 148, 256 168Z" fill="#00C47D"/>
+    <!-- Folha esquerda superior -->
+    <path d="M248 180 C248 180, 200 148, 152 128 C104 108, 60 104, 36 108 C40 96, 68 88, 108 96 C148 104, 196 132, 232 164 C240 170, 246 178, 248 180Z" fill="#016552"/>
+    <!-- Folha direita superior -->
+    <path d="M264 180 C264 180, 312 148, 360 128 C408 108, 452 104, 476 108 C472 96, 444 88, 404 96 C364 104, 316 132, 280 164 C272 170, 266 178, 264 180Z" fill="#016552"/>
+    <!-- Folha esquerda média -->
+    <path d="M244 196 C244 196, 188 184, 132 180 C76 176, 32 184, 16 196 C24 188, 56 172, 100 172 C144 172, 200 184, 236 196Z" fill="#016552"/>
+    <!-- Folha direita média -->
+    <path d="M268 196 C268 196, 324 184, 380 180 C436 176, 480 184, 496 196 C488 188, 456 172, 412 172 C368 172, 312 184, 276 196Z" fill="#016552"/>
+    <!-- Folha esquerda inferior -->
+    <path d="M240 210 C240 210, 196 216, 148 232 C100 248, 64 272, 48 292 C52 276, 72 252, 108 236 C144 220, 196 212, 236 210Z" fill="#016552"/>
+    <!-- Folha direita inferior -->
+    <path d="M272 210 C272 210, 316 216, 364 232 C412 248, 448 272, 464 292 C460 276, 440 252, 404 236 C368 220, 316 212, 276 210Z" fill="#016552"/>
+  </g>
+
+  <!-- Texto "COLÉGIO PALMARES" -->
+  <text x="88" y="36" font-family="Poppins, sans-serif" font-weight="700" font-size="22" fill="#016552" letter-spacing="1">COLÉGIO</text>
+  <text x="88" y="62" font-family="Poppins, sans-serif" font-weight="700" font-size="22" fill="#016552" letter-spacing="1">PALMARES</text>
+</svg>
