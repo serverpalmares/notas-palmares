@@ -83,7 +83,8 @@ export function AlunosPage() {
             </thead>
             <tbody>
               {filtrados.map((al) => {
-                const mat = al.matriculas?.find((m) => m.situacao === 'ativa');
+                const mat = al.matriculas?.find((m) => m.situacao === 'ativo');
+                const temMatriculaAtiva = !!mat;
                 return (
                   <tr key={al.id} className="border-b border-palm-verde-escuro/5">
                     <td className="px-4 py-2.5 text-palm-verde-escuro/60 font-mono text-xs">{al.ra}</td>
@@ -92,8 +93,8 @@ export function AlunosPage() {
                       {mat ? `${mat.turmas?.series?.nome} — T${mat.turmas?.nome}` : '—'}
                     </td>
                     <td className="px-4 py-2.5">
-                      <Badge color={al.ativo ? 'green' : 'gray'}>
-                        {al.ativo ? 'Ativo' : 'Inativo'}
+                      <Badge color={temMatriculaAtiva ? 'green' : 'gray'}>
+                        {temMatriculaAtiva ? 'Matriculado' : 'Sem matrícula'}
                       </Badge>
                     </td>
                     <td className="px-4 py-2.5">

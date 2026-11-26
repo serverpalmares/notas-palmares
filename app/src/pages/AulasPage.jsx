@@ -35,7 +35,7 @@ export function AulasPage() {
         const { data, error } = await supabase
           .from('aulas')
           .select(`
-            id, data, numero_aula, status,
+            id, data, horario, status,
             diarios (
               id, turma_id, materia_id,
               turmas (nome, series (nome)),
@@ -44,7 +44,7 @@ export function AulasPage() {
           `)
           .eq('data', hoje)
           .in('status', ['prevista', 'realizada'])
-          .order('numero_aula');
+          .order('horario');
         if (error) throw error;
         setAulas(data || []);
       } catch (err) {
@@ -64,7 +64,7 @@ export function AulasPage() {
         .from('matriculas')
         .select('id, alunos (id, nome)')
         .eq('turma_id', aula.diarios?.turma_id)
-        .eq('situacao', 'ativa')
+        .eq('situacao', 'ativo')
         .order('alunos(nome)');
 
       const { data: freqExistente } = await supabase
@@ -162,7 +162,7 @@ export function AulasPage() {
                       </div>
                       <div>
                         <p className="font-medium text-palm-verde-escuro">
-                          {aula.numero_aula}ª aula — {aula.diarios?.materias?.nome}
+                          {aula.horario}ª aula — {aula.diarios?.materias?.nome}
                         </p>
                         <p className="text-xs text-palm-verde-escuro/50">
                           {aula.diarios?.turmas?.series?.nome} — Turma {aula.diarios?.turmas?.nome}
@@ -185,7 +185,7 @@ export function AulasPage() {
               <div className="flex items-center justify-between">
                 <div>
                   <h2 className="font-semibold text-palm-verde-escuro">
-                    {aulaAtiva.numero_aula}ª aula — {aulaAtiva.diarios?.materias?.nome}
+                    {aulaAtiva.horario}ª aula — {aulaAtiva.diarios?.materias?.nome}
                   </h2>
                   <p className="text-sm text-palm-verde-escuro/50">
                     {aulaAtiva.diarios?.turmas?.series?.nome} — Turma {aulaAtiva.diarios?.turmas?.nome}

@@ -143,10 +143,9 @@ export async function copiarEstrutura(anoOrigem, anoDestino) {
 // --- Secretaria: Alunos ---
 export async function listarAlunos(filtros = {}) {
   let query = supabase.from('alunos').select(`
-    id, ra, nome, cpf, nascimento, ativo,
+    id, ra, nome, cpf, nascimento,
     matriculas (id, turma_id, ano_letivo, situacao, turmas (nome, series (nome)))
   `);
-  if (filtros.ativo !== undefined) query = query.eq('ativo', filtros.ativo);
   if (filtros.nome) query = query.ilike('nome', `%${filtros.nome}%`);
   const { data, error } = await query.order('nome');
   if (error) throw error;
@@ -286,7 +285,7 @@ export async function boletimAluno(alunoId, anoLetivo) {
 export async function listarUsuarios() {
   const { data, error } = await supabase
     .from('usuarios')
-    .select('id, auth_id, nome, email, perfil, ativo')
+    .select('id, nome, email, perfil, ativo')
     .order('nome');
   if (error) throw error;
   return data || [];
