@@ -308,8 +308,8 @@ export async function listarAlertas(filtros = {}) {
   let query = supabase
     .from('alertas_coordenacao')
     .select('*')
-    .eq('resolvido', false)
-    .order('criado_em', { ascending: false });
+    .eq('lido', false)
+    .order('created_at', { ascending: false });
   if (filtros.tipo) query = query.eq('tipo', filtros.tipo);
   const { data, error } = await query;
   if (error) throw error;
