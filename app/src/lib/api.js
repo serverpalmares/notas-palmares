@@ -73,7 +73,27 @@ export async function carregarPainel(anoLetivo) {
     p_ano_letivo: anoLetivo || new Date().getFullYear(),
   });
   if (error) throw error;
-  return data;
+  if (!data?.ok) return {};
+
+  const totais = data.totais || {};
+  const series = data.series || [];
+
+  return {
+    total_diarios: totais.diarios ?? 0,
+    total_alunos: totais.alunos_ativos ?? 0,
+    total_notas: totais.notas_lancadas ?? 0,
+    total_alertas: totais.alertas ?? 0,
+    por_serie: series
+      .filter((s) => s.turmas && s.turmas.length > 0)
+      .map((s) => ({
+        serie: s.nome,
+        turmas: s.turmas.length,
+        alunos: s.turmas.reduce((sum, t) => sum + (t.alunos_ativos || 0), 0),
+        diarios: s.turmas.reduce((sum, t) => sum + (t.diarios || 0), 0),
+        progresso: 0,
+      })),
+    periodos: data.periodos || [],
+  };
 }
 
 // --- Mapa da turma ---
