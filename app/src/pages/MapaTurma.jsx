@@ -69,9 +69,13 @@ export default function MapaTurma() {
 }
 
 function TabelaMapa({ mapa }) {
-  const { alunos = [], materias = [], notas = {} } = mapa;
+  // v0.2 mapa_turma returns: {ok, turma, alunos: [{nome, numero, matricula_id, materias: [{materia, diario_id, medias, media_anual}]}]}
+  const alunos = mapa.alunos || [];
 
   if (!alunos.length) return <div className="vazio">Nenhum aluno encontrado.</div>;
+
+  // Extract unique materia list from first aluno (all alunos share the same set)
+  const materias = alunos[0]?.materias || [];
   if (!materias.length) return <div className="vazio">Nenhuma matéria encontrada.</div>;
 
   return (
@@ -81,7 +85,7 @@ function TabelaMapa({ mapa }) {
           <tr>
             <th className="col-aluno">Aluno</th>
             {materias.map((m) => (
-              <th key={m.id || m.materia} style={{ fontSize: '0.7rem', maxWidth: '80px', textAlign: 'center' }}>
+              <th key={m.diario_id} style={{ fontSize: '0.7rem', maxWidth: '80px', textAlign: 'center' }}>
                 {m.materia}
               </th>
             ))}
@@ -90,9 +94,12 @@ function TabelaMapa({ mapa }) {
         </thead>
         <tbody>
           {alunos.map((al) => {
-            const vals = materias.map((m) => {
-              const k = `${al.matricula_id}_${m.id || m.diario_id}`;
-              return notas[k]?.final ?? null;
+            const vals = (al.materias || []).map((m) => {
+              // medias contains bimestre grades; pick the first if present
+              if (m.medias && m.medias.length > 0) {
+                return m.medias[0]?.media ?? m.medias[0] ?? null;
+              }
+              return null;
             });
             const validas = vals.filter((v) => v != null);
             const med = validas.length ? validas.reduce((a, b) => a + b, 0) / validas.length : null;
