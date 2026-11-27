@@ -75,9 +75,9 @@ export function DiarioListPage() {
               <div className="grid gap-2">
                 {items.map((d) => (
                   <Card
-                    key={d.diario_id}
+                    key={d.id}
                     className="cursor-pointer hover:shadow-[var(--shadow-card-hover)] transition-shadow"
-                    onClick={() => navigate(`/diarios/${d.diario_id}`)}
+                    onClick={() => navigate(`/diarios/${d.id}`)}
                   >
                     <CardBody className="flex items-center justify-between gap-3">
                       <div className="flex items-center gap-3 min-w-0">
