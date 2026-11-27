@@ -1,573 +1,366 @@
-import { useState } from 'react';
-import { rpc, tabela, gravar, supabase } from '../lib/supabase';
-import { useDados, useToast, Modal, Carregando, Erro } from '../ui';
+import { useMemo, useState } from 'react';
+import { rpc, tabela, gravar } from '../lib/supabase';
+import { useDados, useToast, Carregando, Erro } from '../ui';
+import { Atribuicoes } from './Admin';
 
 // ============================================================
-// Secretaria — CRUD: Disciplinas, Séries/Turmas, Professores, Atribuições
+// Secretaria — mesmo layout da Administração (v0.1)
+// Rotas: #/secretaria/alunos · turmas · matriz · atribuicoes[/email]
 // ============================================================
 
-const ABAS = ['Disciplinas', 'Séries', 'Turmas', 'Professores', 'Atribuições'];
+const SECOES = [['alunos', 'Alunos'], ['turmas', 'Turmas'], ['matriz', 'Matriz curricular'], ['atribuicoes', 'Atribuições']];
+const SITUACOES = [['ativo', 'Ativo'], ['transferido', 'Transferido'], ['desistente', 'Desistente'], ['trancado', 'Trancado']];
 
-export default function Secretaria() {
-  const [aba, setAba] = useState(0);
-  const Comp = [Disciplinas, Series, Turmas, Professores, AtribuicoesSec][aba];
+async function rpcOk(nome, args) {
+  const r = await rpc(nome, args);
+  if (r && r.ok === false) throw new Error(r.erro || 'Operação não permitida');
+  return r;
+}
 
+const nomeTurma = (t, qtdNaSerie) => (qtdNaSerie > 1 ? `${t.series?.nome} – Turma ${String(t.nome).replace(/^T/i, '')}` : t.series?.nome);
+
+// anos com turmas (mais recente primeiro)
+function useAnos() {
+  const q = useDados(() => tabela('turmas', (x) => x.select('ano_letivo')), []);
+  const anos = useMemo(() => {
+    const s = [...new Set((q.dados || []).map((t) => t.ano_letivo))].sort((a, b) => b - a);
+    return s.length ? s : [new Date().getFullYear()];
+  }, [q.dados]);
+  return { anos, carregando: q.carregando && !q.dados };
+}
+
+function SeletorAno({ anos, ano, setAno }) {
+  return anos.length > 1 ? <select value={ano} onChange={(e) => setAno(Number(e.target.value))}>{anos.map((a) => <option key={a}>{a}</option>)}</select> : null;
+}
+
+export default function Secretaria({ params = [] }) {
+  const secao = SECOES.some(([k]) => k === params[0]) ? params[0] : 'alunos';
   return (
-    <div>
-      <h2 style={{ marginBottom: '1rem' }}>Secretaria</h2>
-      <div className="abas">
-        {ABAS.map((nome, i) => (
-          <button key={i} className={aba === i ? 'ativo' : ''} onClick={() => setAba(i)}>{nome}</button>
-        ))}
+    <div className="adm">
+      <div className="cabecalho-pagina"><h1>Secretaria</h1></div>
+      <div className="abas-sub">
+        {SECOES.map(([k, t]) => <a key={k} href={`#/secretaria/${k}`} className={secao === k ? 'ativa' : ''}>{t}</a>)}
       </div>
-      <div style={{ marginTop: '1rem' }}>
-        <Comp />
-      </div>
+      {secao === 'alunos' && <Alunos />}
+      {secao === 'turmas' && <Turmas />}
+      {secao === 'matriz' && <Matriz />}
+      {secao === 'atribuicoes' && <Atribuicoes emailUrl={decodeURIComponent(params[1] || '')} coordenacao={false} rota="secretaria" />}
     </div>
   );
 }
 
-// ============================================================
-// Disciplinas
-// ============================================================
+/* ------------------------------ Turmas do ano (compartilhado) ------------------------------ */
+function useTurmas(ano) {
+  return useDados(() => tabela('turmas', (q) => q.select('id, nome, ativa, serie_id, series(nome, ordem)').eq('ano_letivo', ano)), [ano]);
+}
+function ordenarTurmas(turmas) {
+  const qtd = {};
+  turmas.filter((t) => t.ativa).forEach((t) => { qtd[t.serie_id] = (qtd[t.serie_id] || 0) + 1; });
+  return [...turmas]
+    .sort((a, b) => (a.series?.ordem ?? 99) - (b.series?.ordem ?? 99) || a.nome.localeCompare(b.nome))
+    .map((t) => ({ ...t, rotulo: nomeTurma(t, Math.max(qtd[t.serie_id] || 0, 1)) + (t.ativa ? '' : ' (fechada)') }));
+}
 
-function Disciplinas() {
+/* ------------------------------ Alunos ------------------------------ */
+function Alunos() {
   const toast = useToast();
-  const { dados: areas } = useDados(() => tabela('areas', (q) => q.order('ordem')), []);
-  const { dados, carregando, erro, recarregar } = useDados(
-    () => tabela('materias', (q) => q.select('id, nome, area_id, ordem, ativa, areas(nome)').order('nome')),
-    []
-  );
-  const [modal, setModal] = useState(null);
+  const { anos, carregando: carAnos } = useAnos();
+  const [anoEsc, setAno] = useState(null);
+  const ano = anoEsc || anos[0];
+  const [filtroTurma, setFiltroTurma] = useState('');
+  const [busca, setBusca] = useState('');
+  const [novo, setNovo] = useState({ nome: '', ra: '', turma: '' });
   const [salvando, setSalvando] = useState(false);
 
-  async function salvar(form) {
-    setSalvando(true);
-    try {
-      const payload = { nome: form.nome, area_id: form.area_id ? Number(form.area_id) : null, ordem: Number(form.ordem) || 0, ativa: form.ativa !== false };
-      if (form.id) {
-        await gravar('materias', (q) => q.update(payload).eq('id', form.id));
-      } else {
-        await gravar('materias', (q) => q.insert(payload));
-      }
-      toast.ok(form.id ? 'Disciplina atualizada.' : 'Disciplina criada.');
-      setModal(null);
-      recarregar();
-    } catch (e) {
-      toast.erro('Erro: ' + e.message);
-    } finally {
-      setSalvando(false);
-    }
-  }
+  const turmasQ = useTurmas(ano);
+  const turmas = useMemo(() => ordenarTurmas(turmasQ.dados || []), [turmasQ.dados]);
+  const abertas = turmas.filter((t) => t.ativa);
+  const m = useDados(() => tabela('matriculas', (q) => q
+    .select('id, numero, situacao, turma_id, aluno_id, alunos(id, nome, ra)')
+    .eq('ano_letivo', ano).limit(5000)), [ano]);
 
-  if (carregando) return <Carregando />;
-  if (erro) return <Erro msg={erro} />;
+  if (carAnos || (turmasQ.carregando && !turmasQ.dados) || (m.carregando && !m.dados)) return <Carregando />;
+  if (turmasQ.erro || m.erro) return <Erro msg={turmasQ.erro || m.erro} />;
+
+  const ordemTurma = Object.fromEntries(turmas.map((t, i) => [t.id, i]));
+  const rotulo = Object.fromEntries(turmas.map((t) => [t.id, t.rotulo]));
+  const b = busca.toLowerCase();
+  const lista = m.dados
+    .filter((x) => !filtroTurma || String(x.turma_id) === filtroTurma)
+    .filter((x) => !b || `${x.alunos?.nome} ${x.alunos?.ra || ''}`.toLowerCase().includes(b))
+    .sort((a, c) => (ordemTurma[a.turma_id] ?? 99) - (ordemTurma[c.turma_id] ?? 99) || (a.situacao !== 'ativo') - (c.situacao !== 'ativo') || (a.numero ?? 999) - (c.numero ?? 999));
+  const ativos = m.dados.filter((x) => x.situacao === 'ativo').length;
+
+  const recarregar = () => { m.recarregar(); turmasQ.recarregar(); };
+  const acao = async (fn, msgOk) => {
+    try { const r = await fn(); if (msgOk) toast.ok(typeof msgOk === 'function' ? msgOk(r) : msgOk); recarregar(); } catch (e) { toast.erro(e.message); recarregar(); }
+  };
+
+  const incluir = async (e) => {
+    e.preventDefault();
+    const turma = novo.turma || filtroTurma;
+    if (!novo.nome.trim() || !turma) { toast.erro('Informe o nome e a turma.'); return; }
+    setSalvando(true);
+    await acao(() => rpcOk('incluir_aluno', { p_nome: novo.nome, p_ra: novo.ra || null, p_turma_id: Number(turma) }), 'Aluno incluído.');
+    setNovo({ nome: '', ra: '', turma: novo.turma });
+    setSalvando(false);
+  };
+  const mover = (x, destino) => acao(() => rpcOk('mover_aluno', { p_matricula_id: x.id, p_turma_id: Number(destino) }),
+    (r) => (r.historico_mantido ? 'Aluno movido. A matrícula antiga ficou como transferida, com as notas guardadas.' : 'Aluno movido de turma.'));
+  const situacao = (x, s) => acao(() => rpcOk('situacao_matricula_set', { p_matricula_id: x.id, p_situacao: s }));
+  const excluir = (x) => {
+    if (!window.confirm(`Excluir ${x.alunos?.nome} do sistema? Isso não pode ser desfeito.`)) return;
+    acao(() => rpcOk('excluir_aluno', { p_aluno_id: x.aluno_id }), 'Aluno excluído.');
+  };
+  const renumerar = () => acao(() => rpcOk('renumerar_turma', { p_turma_id: Number(filtroTurma) }), 'Números de chamada refeitos em ordem alfabética.');
 
   return (
-    <>
-      <button className="btn btn-primario" style={{ marginBottom: '1rem' }} onClick={() => setModal({ nome: '', area_id: areas?.[0]?.id || '', ordem: 0, ativa: true })}>
-        + Nova disciplina
-      </button>
+    <div>
+      <form className="form linha" onSubmit={incluir}>
+        <input placeholder="Nome do novo aluno" value={novo.nome} onChange={(e) => setNovo({ ...novo, nome: e.target.value })} style={{ flex: 2 }} />
+        <input placeholder="RA (opcional)" value={novo.ra} onChange={(e) => setNovo({ ...novo, ra: e.target.value })} />
+        <select value={novo.turma || filtroTurma} onChange={(e) => setNovo({ ...novo, turma: e.target.value })}>
+          <option value="">Turma…</option>
+          {abertas.map((t) => <option key={t.id} value={t.id}>{t.rotulo}</option>)}
+        </select>
+        <button className="btn primario" disabled={salvando}>{salvando ? 'Incluindo…' : 'Incluir aluno'}</button>
+      </form>
+      <div className="filtros">
+        <SeletorAno anos={anos} ano={ano} setAno={(a) => { setAno(a); setFiltroTurma(''); }} />
+        <select value={filtroTurma} onChange={(e) => setFiltroTurma(e.target.value)}>
+          <option value="">Todas as turmas</option>
+          {turmas.map((t) => <option key={t.id} value={t.id}>{t.rotulo}</option>)}
+        </select>
+        <input type="search" placeholder="Buscar nome ou RA…" value={busca} onChange={(e) => setBusca(e.target.value)} />
+        {filtroTurma && <button className="btn pequeno" onClick={renumerar}>Renumerar chamada</button>}
+        <small className="cinza">{ativos} alunos ativos em {ano}</small>
+      </div>
       <table className="tabela">
-        <thead>
-          <tr><th>Nome</th><th>Área</th><th>Ordem</th><th>Ativa</th><th></th></tr>
-        </thead>
+        <thead><tr><th className="num">Nº</th><th>Nome</th><th>RA</th><th>Turma</th><th>Situação</th><th></th></tr></thead>
         <tbody>
-          {(dados || []).map((d) => (
-            <tr key={d.id}>
-              <td>{d.nome}</td>
-              <td>{d.areas?.nome || '—'}</td>
-              <td>{d.ordem}</td>
-              <td>{d.ativa ? '✓' : '✗'}</td>
-              <td><button className="btn btn-secundario btn-sm" onClick={() => setModal({ ...d, area_id: d.area_id || '' })}>Editar</button></td>
+          {lista.map((x) => (
+            <tr key={x.id} className={x.situacao === 'ativo' ? '' : 'inativo'}>
+              <td className="num">{x.numero ?? ''}</td>
+              <td>{x.alunos?.nome}</td>
+              <td><small>{x.alunos?.ra || ''}</small></td>
+              <td>
+                {x.situacao === 'ativo' ? (
+                  <select className="inline" value={x.turma_id} onChange={(e) => mover(x, e.target.value)}>
+                    {abertas.map((t) => <option key={t.id} value={t.id}>{t.rotulo}</option>)}
+                    {!abertas.some((t) => t.id === x.turma_id) && <option value={x.turma_id}>{rotulo[x.turma_id]}</option>}
+                  </select>
+                ) : rotulo[x.turma_id]}
+              </td>
+              <td>
+                <select className="inline" value={x.situacao} onChange={(e) => situacao(x, e.target.value)}>
+                  {SITUACOES.map(([k, t]) => <option key={k} value={k}>{t}</option>)}
+                </select>
+              </td>
+              <td className="acoes"><button className="btn pequeno perigo" onClick={() => excluir(x)}>Excluir</button></td>
             </tr>
           ))}
+          {!lista.length && <tr><td colSpan={6} className="vazio">Nenhum aluno encontrado.</td></tr>}
         </tbody>
       </table>
-
-      {modal && (
-        <ModalSimples
-          titulo={modal.id ? 'Editar disciplina' : 'Nova disciplina'}
-          campos={[
-            { nome: 'nome', label: 'Nome', tipo: 'text' },
-            { nome: 'area_id', label: 'Área', tipo: 'select', opcoes: (areas || []).map((a) => ({ value: a.id, label: a.nome })) },
-            { nome: 'ordem', label: 'Ordem', tipo: 'number' },
-          ]}
-          form={modal}
-          salvando={salvando}
-          onSave={salvar}
-          fechar={() => setModal(null)}
-        />
-      )}
-    </>
+      <p className="ajuda" style={{ marginTop: 10 }}>Mudar a turma de um aluno sem notas só troca a sala. Se ele já tiver notas, a matrícula antiga fica como <b>transferido</b> (com as notas) e é criada uma nova na turma de destino. Aluno com notas não pode ser excluído: use a situação.</p>
+    </div>
   );
 }
 
-// ============================================================
-// Séries
-// ============================================================
-
-function Series() {
-  const toast = useToast();
-  const { dados, carregando, recarregar } = useDados(
-    () => tabela('series', (q) => q.order('ordem')),
-    []
-  );
-  const [modal, setModal] = useState(null);
-  const [salvando, setSalvando] = useState(false);
-
-  async function salvar(form) {
-    setSalvando(true);
-    try {
-      const payload = { nome: form.nome, ordem: Number(form.ordem) || 0 };
-      if (form.id) {
-        await gravar('series', (q) => q.update(payload).eq('id', form.id));
-      } else {
-        await gravar('series', (q) => q.insert(payload));
-      }
-      toast.ok(form.id ? 'Série atualizada.' : 'Série criada.');
-      setModal(null);
-      recarregar();
-    } catch (e) {
-      toast.erro('Erro: ' + e.message);
-    } finally {
-      setSalvando(false);
-    }
-  }
-
-  if (carregando) return <Carregando />;
-
-  return (
-    <>
-      <button className="btn btn-primario" style={{ marginBottom: '1rem' }} onClick={() => setModal({ nome: '', ordem: 0 })}>
-        + Nova série
-      </button>
-      <table className="tabela">
-        <thead>
-          <tr><th>Nome</th><th>Ordem</th><th></th></tr>
-        </thead>
-        <tbody>
-          {(dados || []).map((s) => (
-            <tr key={s.id}>
-              <td>{s.nome}</td>
-              <td>{s.ordem}</td>
-              <td><button className="btn btn-secundario btn-sm" onClick={() => setModal(s)}>Editar</button></td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-
-      {modal && (
-        <ModalSimples
-          titulo={modal.id ? 'Editar série' : 'Nova série'}
-          campos={[
-            { nome: 'nome', label: 'Nome', tipo: 'text' },
-            { nome: 'ordem', label: 'Ordem', tipo: 'number' },
-          ]}
-          form={modal}
-          salvando={salvando}
-          onSave={salvar}
-          fechar={() => setModal(null)}
-        />
-      )}
-    </>
-  );
-}
-
-// ============================================================
-// Turmas
-// ============================================================
-
+/* ------------------------------ Turmas ------------------------------ */
 function Turmas() {
   const toast = useToast();
-  const anoAtual = new Date().getFullYear();
-  const [ano, setAno] = useState(anoAtual);
+  const { anos, carregando: carAnos } = useAnos();
+  const [anoEsc, setAno] = useState(null);
+  const ano = anoEsc || anos[0];
+  const series = useDados(() => tabela('series', (q) => q.order('ordem')), []);
+  const turmasQ = useTurmas(ano);
+  const contagem = useDados(() => Promise.all([
+    tabela('matriculas', (q) => q.select('turma_id').eq('ano_letivo', ano).eq('situacao', 'ativo').limit(5000)),
+    tabela('diarios', (q) => q.select('turma_id').eq('ano_letivo', ano).limit(5000)),
+  ]), [ano]);
+  const [nova, setNova] = useState({ serie: '', nome: '' });
+  const [juntar, setJuntar] = useState({});
 
-  const { dados: seriesList } = useDados(() => tabela('series', (q) => q.order('ordem')), []);
-  const { dados, carregando, recarregar } = useDados(
-    () => tabela('turmas', (q) => q.select('id, nome, serie_id, ano_letivo, series(nome)').eq('ano_letivo', ano).order('nome')),
-    [ano]
-  );
-  const [modal, setModal] = useState(null);
-  const [salvando, setSalvando] = useState(false);
+  if (carAnos || (turmasQ.carregando && !turmasQ.dados) || (series.carregando && !series.dados)) return <Carregando />;
+  if (turmasQ.erro) return <Erro msg={turmasQ.erro} />;
+  const turmas = ordenarTurmas(turmasQ.dados);
+  const [mats, diarios] = contagem.dados || [[], []];
+  const conta = (lista, id) => lista.filter((x) => x.turma_id === id).length;
+  const recarregar = () => { turmasQ.recarregar(); contagem.recarregar(); };
 
-  async function salvar(form) {
-    setSalvando(true);
+  const sugerirNome = (serieId) => {
+    const usados = turmas.filter((t) => String(t.serie_id) === String(serieId)).map((t) => t.nome);
+    let i = 1; while (usados.includes(`T${i}`)) i++;
+    return `T${i}`;
+  };
+  const abrir = async (e) => {
+    e.preventDefault();
+    if (!nova.serie) { toast.erro('Escolha a série.'); return; }
+    const nome = (nova.nome || sugerirNome(nova.serie)).trim().toUpperCase();
     try {
-      const payload = { nome: form.nome, serie_id: Number(form.serie_id), ano_letivo: ano };
-      if (form.id) {
-        await gravar('turmas', (q) => q.update(payload).eq('id', form.id));
-      } else {
-        await gravar('turmas', (q) => q.insert(payload));
-      }
-      toast.ok(form.id ? 'Turma atualizada.' : 'Turma criada.');
-      setModal(null);
+      const existente = turmas.find((t) => String(t.serie_id) === String(nova.serie) && t.nome === nome);
+      if (existente) await gravar('turmas', (q) => q.update({ ativa: true }).eq('id', existente.id));
+      else await gravar('turmas', (q) => q.insert({ serie_id: Number(nova.serie), nome, ano_letivo: ano }));
+      toast.ok('Turma aberta. Os diários foram criados a partir da matriz curricular.');
+      setNova({ serie: '', nome: '' }); recarregar();
+    } catch (err) { toast.erro(err.message); }
+  };
+  const fechar = async (t) => {
+    const destino = juntar[t.id];
+    const msg = destino
+      ? `Fechar ${t.rotulo} e mover os ${conta(mats, t.id)} alunos ativos para ${turmas.find((x) => String(x.id) === destino)?.rotulo}?`
+      : `Fechar ${t.rotulo}? A turma continua consultável, com as notas.`;
+    if (!window.confirm(msg)) return;
+    try {
+      const r = await rpcOk('fechar_turma', { p_turma_id: t.id, p_destino_id: destino ? Number(destino) : null });
+      toast.ok(destino ? `Turmas unidas: ${r.movidos} alunos movidos.` : 'Turma fechada.');
       recarregar();
-    } catch (e) {
-      toast.erro('Erro: ' + e.message);
-    } finally {
-      setSalvando(false);
-    }
-  }
-
-  if (carregando) return <Carregando />;
+    } catch (err) { toast.erro(err.message); }
+  };
+  const reabrir = async (t) => {
+    try { await gravar('turmas', (q) => q.update({ ativa: true }).eq('id', t.id)); toast.ok('Turma reaberta.'); recarregar(); } catch (err) { toast.erro(err.message); }
+  };
 
   return (
-    <>
-      <div style={{ display: 'flex', gap: '1rem', marginBottom: '1rem', alignItems: 'center' }}>
-        <select value={ano} onChange={(e) => setAno(Number(e.target.value))}>
-          {[anoAtual, anoAtual - 1].map((a) => <option key={a} value={a}>{a}</option>)}
+    <div>
+      <form className="form linha" onSubmit={abrir}>
+        <select value={nova.serie} onChange={(e) => setNova({ serie: e.target.value, nome: e.target.value ? sugerirNome(e.target.value) : '' })}>
+          <option value="">Série…</option>
+          {series.dados.map((s) => <option key={s.id} value={s.id}>{s.nome}</option>)}
         </select>
-        <button className="btn btn-primario" onClick={() => setModal({ nome: '', serie_id: seriesList?.[0]?.id || '' })}>
-          + Nova turma
-        </button>
-      </div>
+        <input placeholder="Turma (ex.: T2)" value={nova.nome} onChange={(e) => setNova({ ...nova, nome: e.target.value })} style={{ maxWidth: 140 }} />
+        <button className="btn primario">Abrir turma em {ano}</button>
+      </form>
+      <div className="filtros"><SeletorAno anos={anos} ano={ano} setAno={setAno} /><small className="cinza">{turmas.filter((t) => t.ativa).length} turmas abertas em {ano}</small></div>
       <table className="tabela">
-        <thead>
-          <tr><th>Nome</th><th>Série</th><th></th></tr>
-        </thead>
+        <thead><tr><th>Turma</th><th className="num">Alunos ativos</th><th className="num">Diários</th><th>Situação</th><th>Juntar com</th><th></th></tr></thead>
         <tbody>
-          {(dados || []).map((t) => (
-            <tr key={t.id}>
-              <td>{t.nome}</td>
-              <td>{t.series?.nome || '—'}</td>
-              <td><button className="btn btn-secundario btn-sm" onClick={() => setModal({ ...t, serie_id: t.serie_id })}>Editar</button></td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-
-      {modal && (
-        <ModalSimples
-          titulo={modal.id ? 'Editar turma' : 'Nova turma'}
-          campos={[
-            { nome: 'nome', label: 'Nome (ex: A, B)', tipo: 'text' },
-            { nome: 'serie_id', label: 'Série', tipo: 'select', opcoes: (seriesList || []).map((s) => ({ value: s.id, label: s.nome })) },
-          ]}
-          form={modal}
-          salvando={salvando}
-          onSave={salvar}
-          fechar={() => setModal(null)}
-        />
-      )}
-    </>
-  );
-}
-
-// ============================================================
-// Professores — lista professores (perfil = professor)
-// ============================================================
-
-function Professores() {
-  const toast = useToast();
-  const { dados, carregando, recarregar } = useDados(
-    () => tabela('usuarios', (q) => q.in('perfil', ['professor', 'coordenador_serie', 'coordenador_area']).order('nome')),
-    []
-  );
-  const [modal, setModal] = useState(null);
-  const [salvando, setSalvando] = useState(false);
-
-  async function salvar(form) {
-    setSalvando(true);
-    try {
-      if (form.id) {
-        await rpc('atualizar_usuario', { p_id: form.id, p_nome: form.nome, p_email: form.email, p_perfil: form.perfil, p_ativo: form.ativo });
-      } else {
-        await rpc('criar_usuario', { p_nome: form.nome, p_email: form.email, p_perfil: form.perfil });
-      }
-      toast.ok(form.id ? 'Professor atualizado.' : 'Professor cadastrado.');
-      setModal(null);
-      recarregar();
-    } catch (e) {
-      toast.erro('Erro: ' + e.message);
-    } finally {
-      setSalvando(false);
-    }
-  }
-
-  if (carregando) return <Carregando />;
-
-  return (
-    <>
-      <button className="btn btn-primario" style={{ marginBottom: '1rem' }} onClick={() => setModal({ nome: '', email: '', perfil: 'professor', ativo: true })}>
-        + Novo professor
-      </button>
-      <table className="tabela">
-        <thead>
-          <tr><th>Nome</th><th>E-mail</th><th>Perfil</th><th>Ativo</th><th></th></tr>
-        </thead>
-        <tbody>
-          {(dados || []).map((p) => (
-            <tr key={p.id}>
-              <td>{p.nome}</td>
-              <td style={{ fontSize: '0.8rem' }}>{p.email}</td>
-              <td><span className="chip">{p.perfil}</span></td>
-              <td>{p.ativo ? '✓' : '✗'}</td>
-              <td><button className="btn btn-secundario btn-sm" onClick={() => setModal(p)}>Editar</button></td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-
-      {modal && (
-        <ModalSimples
-          titulo={modal.id ? 'Editar professor' : 'Novo professor'}
-          campos={[
-            { nome: 'nome', label: 'Nome', tipo: 'text' },
-            { nome: 'email', label: 'E-mail', tipo: 'email' },
-            { nome: 'perfil', label: 'Perfil', tipo: 'select', opcoes: [
-              { value: 'professor', label: 'Professor' },
-              { value: 'coordenador_serie', label: 'Coordenador de Série' },
-              { value: 'coordenador_area', label: 'Coordenador de Área' },
-            ]},
-          ]}
-          form={modal}
-          salvando={salvando}
-          onSave={salvar}
-          fechar={() => setModal(null)}
-        />
-      )}
-    </>
-  );
-}
-
-// ============================================================
-// Atribuições (Secretaria) — vincular professor × disciplina × turma
-// ============================================================
-
-function AtribuicoesSec() {
-  const toast = useToast();
-  const anoAtual = new Date().getFullYear();
-  const [ano, setAno] = useState(anoAtual);
-
-  const { dados: materias } = useDados(() => tabela('materias', (q) => q.eq('ativa', true).order('nome')), []);
-  const { dados: turmas } = useDados(
-    () => tabela('turmas', (q) => q.select('id, nome, serie_id, series(nome, ordem)').eq('ano_letivo', ano).order('nome')),
-    [ano]
-  );
-  const { dados: professores } = useDados(
-    () => tabela('usuarios', (q) => q.in('perfil', ['professor', 'coordenador_serie', 'coordenador_area']).eq('ativo', true).order('nome')),
-    []
-  );
-
-  const { dados: diarios, carregando, erro, recarregar } = useDados(
-    () => tabela('diarios', (q) =>
-      q.select('id, turma_id, materia_id, ano_letivo, peso_bimestral, peso_continuas, turmas(nome, serie_id, series(nome, ordem)), materias(nome), atribuicoes(id, usuario_id, usuarios(nome))')
-       .eq('ano_letivo', ano)
-       .order('id')
-    ),
-    [ano]
-  );
-
-  const [modal, setModal] = useState(null);
-  const [salvando, setSalvando] = useState(false);
-
-  async function salvar(form) {
-    setSalvando(true);
-    try {
-      if (form.id) {
-        // Atualizar diário existente (pesos)
-        await gravar('diarios', (q) => q.update({
-          peso_bimestral: form.peso_bimestral != null ? Number(form.peso_bimestral) : 0.4,
-          peso_continuas: form.peso_continuas != null ? Number(form.peso_continuas) : 0.6,
-        }).eq('id', form.id));
-
-        // Gerenciar atribuição do professor
-        const atribId = form.atribuicao_id;
-        if (form.professor_id && atribId) {
-          await gravar('atribuicoes', (q) => q.update({ usuario_id: form.professor_id }).eq('id', atribId));
-        } else if (form.professor_id && !atribId) {
-          await gravar('atribuicoes', (q) => q.insert({ usuario_id: form.professor_id, diario_id: form.id }));
-        } else if (!form.professor_id && atribId) {
-          await gravar('atribuicoes', (q) => q.delete().eq('id', atribId));
-        }
-      } else {
-        // Criar novo diário
-        const diario = await gravar('diarios', (q) => q.insert({
-          turma_id: Number(form.turma_id),
-          materia_id: Number(form.materia_id),
-          ano_letivo: ano,
-          peso_bimestral: form.peso_bimestral != null ? Number(form.peso_bimestral) : 0.4,
-          peso_continuas: form.peso_continuas != null ? Number(form.peso_continuas) : 0.6,
-        }).select('id').single());
-
-        if (form.professor_id && diario?.id) {
-          await gravar('atribuicoes', (q) => q.insert({ usuario_id: form.professor_id, diario_id: diario.id }));
-        }
-      }
-      toast.ok(form.id ? 'Atribuição atualizada.' : 'Atribuição criada.');
-      setModal(null);
-      recarregar();
-    } catch (e) {
-      toast.erro('Erro: ' + e.message);
-    } finally {
-      setSalvando(false);
-    }
-  }
-
-  if (carregando) return <Carregando />;
-  if (erro) return <Erro msg={erro} />;
-
-  const turmasOrdenadas = (turmas || []).sort((a, b) => {
-    const oa = a.series?.ordem ?? 999;
-    const ob = b.series?.ordem ?? 999;
-    return oa - ob || a.nome.localeCompare(b.nome);
-  });
-
-  const items = (diarios || []).sort((a, b) => {
-    const oa = a.turmas?.series?.ordem ?? 999;
-    const ob = b.turmas?.series?.ordem ?? 999;
-    return oa - ob || (a.turmas?.nome || '').localeCompare(b.turmas?.nome || '') || (a.materias?.nome || '').localeCompare(b.materias?.nome || '');
-  });
-
-  return (
-    <>
-      <div style={{ display: 'flex', gap: '1rem', marginBottom: '1rem', alignItems: 'center', flexWrap: 'wrap' }}>
-        <select value={ano} onChange={(e) => setAno(Number(e.target.value))}>
-          {[anoAtual, anoAtual - 1].map((a) => <option key={a} value={a}>{a}</option>)}
-        </select>
-        <button className="btn btn-primario" onClick={() => setModal({
-          materia_id: materias?.[0]?.id || '',
-          turma_id: turmasOrdenadas?.[0]?.id || '',
-          professor_id: '',
-          peso_bimestral: 0.4,
-          peso_continuas: 0.6,
-        })}>
-          + Nova atribuição
-        </button>
-        <small style={{ color: 'var(--texto-claro)' }}>{items.length} diário(s)</small>
-      </div>
-
-      <table className="tabela">
-        <thead>
-          <tr>
-            <th>Disciplina</th>
-            <th>Série</th>
-            <th>Turma</th>
-            <th>Professor</th>
-            <th>Peso B.</th>
-            <th>Peso C.</th>
-            <th></th>
-          </tr>
-        </thead>
-        <tbody>
-          {items.map((g) => (
-            <tr key={g.id}>
-              <td>{g.materias?.nome}</td>
-              <td>{g.turmas?.series?.nome}</td>
-              <td>{g.turmas?.nome}</td>
-              <td>{g.atribuicoes?.[0]?.usuarios?.nome || '— não atribuído —'}</td>
-              <td>{g.peso_bimestral != null ? `${Math.round(g.peso_bimestral * 100)}%` : '—'}</td>
-              <td>{g.peso_continuas != null ? `${Math.round(g.peso_continuas * 100)}%` : '—'}</td>
+          {turmas.map((t) => (
+            <tr key={t.id} className={t.ativa ? '' : 'inativo'}>
+              <td>{t.rotulo}</td>
+              <td className="num">{conta(mats, t.id)}</td>
+              <td className="num">{conta(diarios, t.id)}</td>
+              <td>{t.ativa ? 'Aberta' : 'Fechada'}</td>
               <td>
-                <button className="btn btn-secundario btn-sm" onClick={() => setModal({
-                  id: g.id,
-                  materia_id: g.materia_id,
-                  turma_id: g.turma_id,
-                  professor_id: g.atribuicoes?.[0]?.usuario_id || '',
-                  atribuicao_id: g.atribuicoes?.[0]?.id || null,
-                  peso_bimestral: g.peso_bimestral,
-                  peso_continuas: g.peso_continuas,
-                })}>
-                  Editar
-                </button>
+                {t.ativa && (
+                  <select className="inline" value={juntar[t.id] || ''} onChange={(e) => setJuntar({ ...juntar, [t.id]: e.target.value })}>
+                    <option value="">—</option>
+                    {turmas.filter((o) => o.ativa && o.id !== t.id && o.serie_id === t.serie_id).map((o) => <option key={o.id} value={o.id}>{o.rotulo}</option>)}
+                  </select>
+                )}
+              </td>
+              <td className="acoes">
+                {t.ativa
+                  ? <button className="btn pequeno perigo" onClick={() => fechar(t)}>{juntar[t.id] ? 'Juntar e fechar' : 'Fechar'}</button>
+                  : <button className="btn pequeno" onClick={() => reabrir(t)}>Reabrir</button>}
               </td>
             </tr>
           ))}
+          {!turmas.length && <tr><td colSpan={6} className="vazio">Nenhuma turma em {ano}.</td></tr>}
         </tbody>
       </table>
-
-      {modal && (
-        <ModalAtribuicao
-          form={modal}
-          materias={materias || []}
-          turmas={turmasOrdenadas}
-          professores={professores || []}
-          salvando={salvando}
-          onSave={salvar}
-          fechar={() => setModal(null)}
-        />
-      )}
-    </>
+      <p className="ajuda" style={{ marginTop: 10 }}>Ao abrir uma turma, os diários são criados conforme a matriz curricular da série. Para juntar duas turmas, escolha em "Juntar com" a turma que vai receber os alunos.</p>
+    </div>
   );
 }
 
-function ModalAtribuicao({ form: init, materias, turmas, professores, salvando, onSave, fechar }) {
-  const [form, setForm] = useState(init);
-  const isEdit = !!form.id;
-  const set = (k, v) => setForm((p) => ({ ...p, [k]: v }));
+/* ------------------------------ Matriz curricular ------------------------------ */
+function Matriz() {
+  const toast = useToast();
+  const { anos, carregando: carAnos } = useAnos();
+  const [anoEsc, setAno] = useState(null);
+  const ano = anoEsc || anos[0];
+  const base = useDados(() => Promise.all([
+    tabela('series', (q) => q.order('ordem')),
+    tabela('areas', (q) => q.order('ordem')),
+    tabela('materias', (q) => q.order('ordem')),
+  ]), []);
+  const grade = useDados(() => tabela('grade_curricular', (q) => q.select('id, serie_id, materia_id, ativa').eq('ano_letivo', ano)), [ano]);
+  const [nova, setNova] = useState({ nome: '', area: '' });
+  const [inativas, setInativas] = useState(false);
+  const [ocupado, setOcupado] = useState(false);
+
+  if (carAnos || (base.carregando && !base.dados) || (grade.carregando && !grade.dados)) return <Carregando />;
+  if (base.erro || grade.erro) return <Erro msg={base.erro || grade.erro} />;
+  const [series, areas, materias] = base.dados;
+  const g = new Map(grade.dados.map((x) => [`${x.serie_id}-${x.materia_id}`, x]));
+  const marcado = (s, mm) => !!g.get(`${s}-${mm}`)?.ativa;
+
+  const alternar = async (serieId, materiaId, ligar) => {
+    setOcupado(true);
+    try {
+      const atual = g.get(`${serieId}-${materiaId}`);
+      if (atual) await gravar('grade_curricular', (q) => q.update({ ativa: ligar }).eq('id', atual.id));
+      else await gravar('grade_curricular', (q) => q.insert({ serie_id: serieId, materia_id: materiaId, ano_letivo: ano, ativa: true }));
+      grade.recarregar();
+    } catch (e) { toast.erro(e.message); }
+    setOcupado(false);
+  };
+  const criar = async (e) => {
+    e.preventDefault();
+    if (!nova.nome.trim() || !nova.area) { toast.erro('Informe o nome e a área.'); return; }
+    try {
+      await gravar('materias', (q) => q.insert({ nome: nova.nome.trim(), area_id: Number(nova.area), ordem: 99, ativa: true }));
+      toast.ok('Matéria criada. Marque as séries em que ela entra.'); setNova({ nome: '', area: '' }); base.recarregar();
+    } catch (err) { toast.erro(err.message.includes('duplicate') ? 'Já existe uma matéria com esse nome.' : err.message); }
+  };
+  const renomear = async (mm, nome) => {
+    if (!nome.trim() || nome.trim() === mm.nome) return;
+    try { await gravar('materias', (q) => q.update({ nome: nome.trim() }).eq('id', mm.id)); base.recarregar(); } catch (err) { toast.erro(err.message); }
+  };
+  const ativar = async (mm, ativa) => {
+    try { await gravar('materias', (q) => q.update({ ativa }).eq('id', mm.id)); base.recarregar(); } catch (err) { toast.erro(err.message); }
+  };
+
+  const visiveis = materias.filter((mm) => inativas || mm.ativa || series.some((s) => marcado(s.id, mm.id)));
+  const curta = (s) => s.nome.replace(' ano', 'º').replace('ºº', 'º').replace(' série', 'ª EM').replace('ªª', 'ª');
 
   return (
-    <Modal aberto titulo={isEdit ? 'Editar atribuição' : 'Nova atribuição'} fechar={fechar}>
-      <div className="form-grupo" style={{ marginBottom: '0.75rem' }}>
-        <label>Disciplina</label>
-        <select value={form.materia_id} onChange={(e) => set('materia_id', e.target.value)} disabled={isEdit}>
-          {materias.map((d) => <option key={d.id} value={d.id}>{d.nome}</option>)}
+    <div>
+      <form className="form linha" onSubmit={criar}>
+        <input placeholder="Nova matéria" value={nova.nome} onChange={(e) => setNova({ ...nova, nome: e.target.value })} style={{ flex: 2 }} />
+        <select value={nova.area} onChange={(e) => setNova({ ...nova, area: e.target.value })}>
+          <option value="">Área…</option>
+          {areas.map((a) => <option key={a.id} value={a.id}>{a.nome}</option>)}
         </select>
+        <button className="btn primario">Criar matéria</button>
+      </form>
+      <div className="filtros">
+        <SeletorAno anos={anos} ano={ano} setAno={setAno} />
+        <label className="check"><input type="checkbox" checked={inativas} onChange={(e) => setInativas(e.target.checked)} /> mostrar matérias inativas</label>
+        <small className="cinza">{grade.dados.filter((x) => x.ativa).length} combinações série × matéria em {ano}{ocupado ? ' · salvando…' : ''}</small>
       </div>
-      <div className="form-grupo" style={{ marginBottom: '0.75rem' }}>
-        <label>Turma</label>
-        <select value={form.turma_id} onChange={(e) => set('turma_id', e.target.value)} disabled={isEdit}>
-          {turmas.map((t) => <option key={t.id} value={t.id}>{t.series?.nome} — {t.nome}</option>)}
-        </select>
+      <p className="ajuda">Marque em quais séries cada matéria entra em {ano}. Os diários das turmas abertas são criados ou retirados na hora (diário que já tem avaliações não é apagado). Anos anteriores não mudam.</p>
+      <div style={{ overflowX: 'auto' }}>
+        <table className="tabela matriz">
+          <thead>
+            <tr><th>Matéria</th>{series.map((s) => <th key={s.id} className="num" title={s.nome}>{curta(s)}</th>)}<th className="num">Ativa</th></tr>
+          </thead>
+          <tbody>
+            {areas.map((a) => {
+              const doGrupo = visiveis.filter((mm) => mm.area_id === a.id);
+              if (!doGrupo.length) return null;
+              return [
+                <tr key={`a${a.id}`} className="grupo"><td colSpan={series.length + 2}>{a.nome}</td></tr>,
+                ...doGrupo.map((mm) => (
+                  <tr key={mm.id} className={mm.ativa ? '' : 'inativo'}>
+                    <td><input className="inline" defaultValue={mm.nome} onBlur={(e) => renomear(mm, e.target.value)} /></td>
+                    {series.map((s) => (
+                      <td key={s.id} className="num">
+                        <input type="checkbox" disabled={ocupado || !mm.ativa} checked={marcado(s.id, mm.id)} onChange={(e) => alternar(s.id, mm.id, e.target.checked)} />
+                      </td>
+                    ))}
+                    <td className="num"><input type="checkbox" checked={mm.ativa} onChange={(e) => ativar(mm, e.target.checked)} /></td>
+                  </tr>
+                )),
+              ];
+            })}
+          </tbody>
+        </table>
       </div>
-      <div className="form-grupo" style={{ marginBottom: '0.75rem' }}>
-        <label>Professor</label>
-        <select value={form.professor_id} onChange={(e) => set('professor_id', e.target.value)}>
-          <option value="">— Não atribuído —</option>
-          {professores.map((p) => <option key={p.id} value={p.id}>{p.nome}</option>)}
-        </select>
-      </div>
-      <div style={{ display: 'flex', gap: '1rem', marginBottom: '0.75rem' }}>
-        <div className="form-grupo" style={{ flex: 1 }}>
-          <label>Peso bimestral (%)</label>
-          <input type="number" min="0" max="100" value={Math.round((form.peso_bimestral || 0) * 100)}
-            onChange={(e) => set('peso_bimestral', Number(e.target.value) / 100)} />
-        </div>
-        <div className="form-grupo" style={{ flex: 1 }}>
-          <label>Peso contínuas (%)</label>
-          <input type="number" min="0" max="100" value={Math.round((form.peso_continuas || 0) * 100)}
-            onChange={(e) => set('peso_continuas', Number(e.target.value) / 100)} />
-        </div>
-      </div>
-      <div className="modal-rodape">
-        <button className="btn btn-secundario" onClick={fechar}>Cancelar</button>
-        <button className="btn btn-primario" onClick={() => onSave(form)} disabled={salvando}>
-          {salvando ? 'Salvando...' : 'Salvar'}
-        </button>
-      </div>
-    </Modal>
-  );
-}
-
-// ============================================================
-// Modal genérico reutilizável
-// ============================================================
-
-function ModalSimples({ titulo, campos, form: init, salvando, onSave, fechar }) {
-  const [form, setForm] = useState(init);
-  const set = (k, v) => setForm((p) => ({ ...p, [k]: v }));
-
-  return (
-    <Modal aberto titulo={titulo} fechar={fechar}>
-      {campos.map((c) => (
-        <div key={c.nome} className="form-grupo" style={{ marginBottom: '0.75rem' }}>
-          <label>{c.label}</label>
-          {c.tipo === 'select' ? (
-            <select value={form[c.nome] || ''} onChange={(e) => set(c.nome, e.target.value)}>
-              {(c.opcoes || []).map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
-            </select>
-          ) : (
-            <input type={c.tipo || 'text'} value={form[c.nome] || ''} onChange={(e) => set(c.nome, c.tipo === 'number' ? Number(e.target.value) : e.target.value)} />
-          )}
-        </div>
-      ))}
-      <div className="modal-rodape">
-        <button className="btn btn-secundario" onClick={fechar}>Cancelar</button>
-        <button className="btn btn-primario" onClick={() => onSave(form)} disabled={salvando}>
-          {salvando ? 'Salvando...' : 'Salvar'}
-        </button>
-      </div>
-    </Modal>
+      {!grade.dados.length && <p className="ajuda">Ainda não há matriz em {ano}. O administrador pode copiar a estrutura de um ano para o outro em Administração → Ano letivo.</p>}
+      <p className="ajuda" style={{ marginTop: 10 }}>Atalho: <a href="#/secretaria/turmas">abrir ou fechar turmas</a>.</p>
+    </div>
   );
 }
