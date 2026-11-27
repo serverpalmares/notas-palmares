@@ -1,429 +1,528 @@
-import { useState, useEffect } from 'react';
+import { useMemo, useState } from 'react';
 import { rpc, tabela, gravar } from '../lib/supabase';
-import { useDados, useToast, Modal, Carregando, Erro } from '../ui';
+import { useDados, useToast, Carregando, Erro } from '../ui';
+import { ir, dataHoraBR, pct } from '../util';
 
 // ============================================================
-// Admin — 7 abas: Usuários, Atribuições, Períodos, Pesos,
-//          Ano Letivo, Importação, Auditoria
+// Administração — mesmo layout e funções da v0.1, sobre o banco v0.2
+// Rotas: #/admin/usuarios · atribuicoes[/email] · periodos · pesos ·
+//        ano · importacao · auditoria
 // ============================================================
 
-const ABAS = ['Usuários', 'Atribuições', 'Períodos', 'Pesos', 'Ano Letivo', 'Importação', 'Auditoria'];
+const SECOES = [
+  ['usuarios', 'Usuários'], ['atribuicoes', 'Atribuições'], ['periodos', 'Bimestres e prazos'],
+  ['pesos', 'Pesos por diário'], ['ano', 'Ano letivo'], ['importacao', 'Importação'], ['auditoria', 'Auditoria'],
+];
 
-export default function Admin() {
-  const [aba, setAba] = useState(0);
+const PERFIS = [
+  ['professor', 'Professor'], ['coordenador_serie', 'Coord. de série'], ['coordenador_area', 'Coord. de área'],
+  ['secretaria', 'Secretaria'], ['administrador', 'Administrador'],
+];
+const nomePerfil = (p) => (PERFIS.find((x) => x[0] === p) || [p, p])[1];
 
-  const Comp = [Usuarios, Atribuicoes, Periodos, Pesos, AnoLetivo, Importacao, Auditoria][aba];
+// rpc que devolve {ok:false, erro} vira exceção
+async function rpcOk(nome, args) {
+  const r = await rpc(nome, args);
+  if (r && r.ok === false) throw new Error(r.erro || 'Operação não permitida');
+  return r;
+}
 
+// "diogo.pimenta@..." → "Diogo Pimenta"
+function nomeDoEmail(email) {
+  return email.split('@')[0].split(/[._-]+/).filter(Boolean)
+    .map((p) => p.charAt(0).toUpperCase() + p.slice(1)).join(' ');
+}
+
+const turmaNum = (nome) => String(nome || '').replace(/^T/i, '');
+
+export default function Admin({ params = [], perfil, recarregarPerfil }) {
+  const secao = SECOES.some(([k]) => k === params[0]) ? params[0] : 'usuarios';
   return (
-    <div>
-      <h2 style={{ marginBottom: '1rem' }}>Administração</h2>
-      <div className="abas">
-        {ABAS.map((nome, i) => (
-          <button key={i} className={aba === i ? 'ativo' : ''} onClick={() => setAba(i)}>{nome}</button>
-        ))}
+    <div className="adm">
+      <div className="cabecalho-pagina"><h1>Administração</h1></div>
+      <div className="abas-sub">
+        {SECOES.map(([k, t]) => <a key={k} href={`#/admin/${k}`} className={secao === k ? 'ativa' : ''}>{t}</a>)}
       </div>
-      <div style={{ marginTop: '1rem' }}>
-        <Comp />
-      </div>
+      {secao === 'usuarios' && <Usuarios perfil={perfil} aoMudarPerfil={recarregarPerfil} />}
+      {secao === 'atribuicoes' && <Atribuicoes emailUrl={decodeURIComponent(params[1] || '')} />}
+      {secao === 'periodos' && <Periodos />}
+      {secao === 'pesos' && <Pesos />}
+      {secao === 'ano' && <AnoLetivo />}
+      {secao === 'importacao' && <Importacao />}
+      {secao === 'auditoria' && <Auditoria />}
     </div>
   );
 }
 
-// ============================================================
-// Usuários
-// ============================================================
-
-function Usuarios() {
+/* ------------------------------ Usuários ------------------------------ */
+function Usuarios({ perfil, aoMudarPerfil }) {
   const toast = useToast();
-  const { dados: users, carregando, erro, recarregar } = useDados(
-    () => tabela('usuarios', (q) => q.order('nome')),
-    []
-  );
-  const [modal, setModal] = useState(null);
+  const u = useDados(() => Promise.all([
+    tabela('usuarios', (q) => q.order('nome')),
+    tabela('atribuicoes', (q) => q.select('usuario_id')),
+    tabela('coord_series', (q) => q.select('usuario_id')),
+    tabela('coord_areas', (q) => q.select('usuario_id')),
+  ]), []);
+  const [novo, setNovo] = useState({ email: '', nome: '', perfil: 'professor' });
+  const [busca, setBusca] = useState('');
   const [salvando, setSalvando] = useState(false);
 
-  async function salvar(form) {
-    setSalvando(true);
-    try {
-      if (form.id) {
-        await rpc('atualizar_usuario', {
-          p_id: form.id,
-          p_nome: form.nome,
-          p_email: form.email,
-          p_perfil: form.perfil,
-          p_ativo: form.ativo,
-        });
-        toast.ok('Usuário atualizado.');
-      } else {
-        await rpc('criar_usuario', { p_nome: form.nome, p_email: form.email, p_perfil: form.perfil });
-        toast.ok('Usuário criado.');
-      }
-      setModal(null);
-      recarregar();
-    } catch (e) {
-      toast.erro('Erro: ' + e.message);
-    } finally {
-      setSalvando(false);
-    }
-  }
+  if (u.carregando && !u.dados) return <Carregando />;
+  if (u.erro) return <Erro msg={u.erro} />;
+  const [usuarios, atr, cs, ca] = u.dados;
+  const conta = (lista, id) => lista.filter((x) => x.usuario_id === id).length;
 
-  if (carregando) return <Carregando />;
-  if (erro) return <Erro msg={erro} />;
+  const adicionar = async (e) => {
+    e.preventDefault();
+    const emails = novo.email.split(/[\s,;]+/).map((x) => x.trim().toLowerCase()).filter(Boolean);
+    if (!emails.length) return;
+    setSalvando(true);
+    let ok = 0;
+    const falhas = [];
+    for (const email of emails) {
+      try {
+        const nome = emails.length === 1 && novo.nome.trim() ? novo.nome.trim() : nomeDoEmail(email);
+        await rpcOk('criar_usuario', { p_nome: nome, p_email: email, p_perfil: novo.perfil });
+        ok++;
+      } catch (err) { falhas.push(`${email}: ${err.message}`); }
+    }
+    setSalvando(false);
+    if (ok) { toast.ok(`${ok} usuário(s) cadastrado(s).`); setNovo({ email: '', nome: '', perfil: novo.perfil }); u.recarregar(); }
+    if (falhas.length) toast.erro(falhas.join(' · '));
+  };
+
+  const atualizar = async (x, campos) => {
+    const eu = x.id === perfil?.id;
+    if (eu && ((campos.perfil && campos.perfil !== 'administrador') || campos.ativo === false)
+      && !window.confirm('Você vai remover seu próprio acesso de administrador. Continuar?')) return;
+    try {
+      await rpcOk('atualizar_usuario', {
+        p_id: x.id, p_nome: campos.nome ?? null, p_email: null,
+        p_perfil: campos.perfil ?? null, p_ativo: campos.ativo ?? null,
+      });
+      u.recarregar();
+      if (eu) aoMudarPerfil?.();
+    } catch (err) { toast.erro(err.message); u.recarregar(); }
+  };
+
+  const excluir = async (x) => {
+    if (!window.confirm(`Excluir ${x.email} e todas as atribuições dele? (as notas lançadas continuam no histórico)`)) return;
+    try {
+      const r = await rpcOk('excluir_usuario', { p_id: x.id });
+      toast.ok(r.desativado ? 'O usuário tem histórico no sistema: atribuições removidas e acesso desativado.' : 'Usuário excluído.');
+      u.recarregar();
+    } catch (err) { toast.erro(err.message); }
+  };
+
+  const b = busca.toLowerCase();
+  const lista = usuarios.filter((x) => !b || `${x.email} ${x.nome || ''}`.toLowerCase().includes(b));
 
   return (
-    <>
-      <button className="btn btn-primario" style={{ marginBottom: '1rem' }} onClick={() => setModal({ nome: '', email: '', perfil: 'professor', ativo: true })}>
-        + Novo usuário
-      </button>
+    <div>
+      <form className="form linha" onSubmit={adicionar}>
+        <input placeholder="e-mail(s) @colegiopalmares.com.br — vários separados por vírgula" value={novo.email} onChange={(e) => setNovo({ ...novo, email: e.target.value })} style={{ flex: 2 }} />
+        <input placeholder="Nome (opcional)" value={novo.nome} onChange={(e) => setNovo({ ...novo, nome: e.target.value })} />
+        <select value={novo.perfil} onChange={(e) => setNovo({ ...novo, perfil: e.target.value })} title="Perfil">
+          {PERFIS.map(([k, t]) => <option key={k} value={k}>{t}</option>)}
+        </select>
+        <button className="btn primario" disabled={salvando}>{salvando ? 'Cadastrando…' : 'Cadastrar'}</button>
+      </form>
+      <div className="filtros"><input type="search" placeholder="Buscar…" value={busca} onChange={(e) => setBusca(e.target.value)} /><small className="cinza">{usuarios.length} usuários</small></div>
       <table className="tabela">
-        <thead>
-          <tr>
-            <th>Nome</th>
-            <th>E-mail</th>
-            <th>Perfil</th>
-            <th>Ativo</th>
-            <th></th>
-          </tr>
-        </thead>
+        <thead><tr><th>Nome</th><th>E-mail</th><th className="num">Diários</th><th className="num">Coord. séries</th><th className="num">Coord. áreas</th><th>Perfil</th><th>Ativo</th><th></th></tr></thead>
         <tbody>
-          {(users || []).map((u) => (
-            <tr key={u.id}>
-              <td>{u.nome}</td>
-              <td style={{ fontSize: '0.8rem' }}>{u.email}</td>
-              <td><span className="chip">{u.perfil}</span></td>
-              <td>{u.ativo ? '✓' : '✗'}</td>
+          {lista.map((x) => (
+            <tr key={x.id} className={x.ativo ? '' : 'inativo'}>
+              <td><input className="inline" defaultValue={x.nome || ''} onBlur={(e) => e.target.value.trim() && e.target.value.trim() !== (x.nome || '') && atualizar(x, { nome: e.target.value.trim() })} /></td>
+              <td>{x.email}</td>
+              <td className="num">{conta(atr, x.id) || ''}</td>
+              <td className="num">{conta(cs, x.id) || ''}</td>
+              <td className="num">{conta(ca, x.id) || ''}</td>
               <td>
-                <button className="btn btn-secundario btn-sm" onClick={() => setModal(u)}>Editar</button>
+                <select className="inline" value={x.perfil} onChange={(e) => atualizar(x, { perfil: e.target.value })}>
+                  {PERFIS.map(([k, t]) => <option key={k} value={k}>{t}</option>)}
+                </select>
+              </td>
+              <td><input type="checkbox" checked={x.ativo} onChange={(e) => atualizar(x, { ativo: e.target.checked })} /></td>
+              <td className="acoes">
+                <button className="btn pequeno" onClick={() => ir('admin', 'atribuicoes', encodeURIComponent(x.email))}>Atribuições</button>
+                <button className="btn pequeno perigo" onClick={() => excluir(x)}>Excluir</button>
               </td>
             </tr>
           ))}
+          {!lista.length && <tr><td colSpan={8} className="vazio">Nenhum usuário encontrado.</td></tr>}
         </tbody>
       </table>
-
-      {modal && (
-        <ModalUsuario
-          form={modal}
-          salvando={salvando}
-          onSave={salvar}
-          fechar={() => setModal(null)}
-        />
-      )}
-    </>
+    </div>
   );
 }
 
-function ModalUsuario({ form: init, salvando, onSave, fechar }) {
-  const [form, setForm] = useState(init);
-  const isEdit = !!form.id;
-  const set = (k, v) => setForm((p) => ({ ...p, [k]: v }));
-
-  return (
-    <Modal aberto titulo={isEdit ? 'Editar usuário' : 'Novo usuário'} fechar={fechar}>
-      <div className="form-grupo" style={{ marginBottom: '0.75rem' }}>
-        <label>Nome</label>
-        <input value={form.nome} onChange={(e) => set('nome', e.target.value)} />
-      </div>
-      <div className="form-grupo" style={{ marginBottom: '0.75rem' }}>
-        <label>E-mail</label>
-        <input value={form.email} onChange={(e) => set('email', e.target.value)} type="email" />
-      </div>
-      <div className="form-grupo" style={{ marginBottom: '0.75rem' }}>
-        <label>Perfil</label>
-        <select value={form.perfil} onChange={(e) => set('perfil', e.target.value)}>
-          <option value="administrador">Administrador</option>
-          <option value="coordenador_serie">Coordenador de Série</option>
-          <option value="coordenador_area">Coordenador de Área</option>
-          <option value="professor">Professor</option>
-          <option value="secretaria">Secretaria</option>
-        </select>
-      </div>
-      {isEdit && (
-        <div className="form-grupo" style={{ marginBottom: '0.75rem' }}>
-          <label style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-            <input type="checkbox" checked={form.ativo} onChange={(e) => set('ativo', e.target.checked)} />
-            Ativo
-          </label>
-        </div>
-      )}
-      <div className="modal-rodape">
-        <button className="btn btn-secundario" onClick={fechar}>Cancelar</button>
-        <button className="btn btn-primario" onClick={() => onSave(form)} disabled={salvando}>
-          {salvando ? 'Salvando...' : 'Salvar'}
-        </button>
-      </div>
-    </Modal>
-  );
-}
-
-// ============================================================
-// Atribuições
-// ============================================================
-
-function Atribuicoes() {
+/* ------------------------------ Atribuições ------------------------------ */
+function Atribuicoes({ emailUrl }) {
   const toast = useToast();
-  const anoAtual = new Date().getFullYear();
-  const [ano, setAno] = useState(anoAtual);
+  const [ano, setAno] = useState(null);
+  const base = useDados(() => Promise.all([
+    tabela('usuarios', (q) => q.order('nome')),
+    tabela('series', (q) => q.order('ordem')),
+    tabela('areas', (q) => q.order('ordem')),
+    tabela('turmas', (q) => q.select('ano_letivo')),
+  ]), []);
+  const [usuarios, series, areas, turmasAnos] = base.dados || [[], [], [], []];
+  const anos = useMemo(() => {
+    const s = [...new Set(turmasAnos.map((t) => t.ano_letivo))].sort((a, b) => b - a);
+    return s.length ? s : [new Date().getFullYear()];
+  }, [turmasAnos]);
+  const anoSel = ano || anos[0];
 
-  const { dados: diarios, carregando, erro, recarregar } = useDados(
-    () => tabela('diarios', (q) =>
-      q.select('id, turma_id, materia_id, ano_letivo, peso_bimestral, peso_continuas, turmas(nome, serie_id, series(nome, ordem)), materias(nome), atribuicoes(usuario_id, usuarios(nome, email))')
-       .eq('ano_letivo', ano)
-       .order('id')
-    ),
-    [ano]
-  );
+  const diariosQ = useDados(() => (base.dados ? tabela('diarios', (q) => q
+    .select('id, turma_id, turmas(nome, series(id, nome, ordem)), materias(nome, ordem, areas(ordem)), atribuicoes(usuario_id, usuarios(nome, email))')
+    .eq('ano_letivo', anoSel).limit(5000)) : Promise.resolve([])), [anoSel, !!base.dados]);
 
-  if (carregando) return <Carregando />;
-  if (erro) return <Erro msg={erro} />;
+  const email = emailUrl;
+  const usuario = usuarios.find((x) => x.email === email);
+  const uid = usuario?.id;
+  const vinc = useDados(() => (uid ? Promise.all([
+    tabela('atribuicoes', (q) => q.select('diario_id').eq('usuario_id', uid)),
+    tabela('coord_series', (q) => q.select('serie_id').eq('usuario_id', uid)),
+    tabela('coord_areas', (q) => q.select('area_id').eq('usuario_id', uid)),
+  ]) : Promise.resolve(null)), [uid]);
 
-  const items = (diarios || []).sort((a, b) => {
-    const oa = a.turmas?.series?.ordem ?? 999;
-    const ob = b.turmas?.series?.ordem ?? 999;
-    return oa - ob || (a.turmas?.nome || '').localeCompare(b.turmas?.nome || '') || (a.materias?.nome || '').localeCompare(b.materias?.nome || '');
-  });
+  const porTurma = useMemo(() => {
+    const diarios = [...(diariosQ.dados || [])].sort((a, b) =>
+      (a.turmas?.series?.ordem ?? 999) - (b.turmas?.series?.ordem ?? 999)
+      || (a.turmas?.nome || '').localeCompare(b.turmas?.nome || '')
+      || (a.materias?.areas?.ordem ?? 999) - (b.materias?.areas?.ordem ?? 999)
+      || (a.materias?.ordem ?? 999) - (b.materias?.ordem ?? 999));
+    const qtd = {};
+    diarios.forEach((d) => { (qtd[d.turmas?.series?.id] ||= new Set()).add(d.turma_id); });
+    const g = new Map();
+    diarios.forEach((d) => {
+      if (!g.has(d.turma_id)) {
+        const s = d.turmas?.series;
+        const nome = qtd[s?.id]?.size > 1 ? `${s?.nome} – Turma ${turmaNum(d.turmas?.nome)}` : s?.nome;
+        g.set(d.turma_id, { id: d.turma_id, nome, itens: [] });
+      }
+      g.get(d.turma_id).itens.push(d);
+    });
+    return [...g.values()];
+  }, [diariosQ.dados]);
+
+  if (base.carregando && !base.dados) return <Carregando />;
+  if (base.erro) return <Erro msg={base.erro} />;
+
+  const [atr, cs, ca] = vinc.dados || [[], [], []];
+  const temD = new Set(atr.map((x) => x.diario_id));
+  const temS = new Set(cs.map((x) => x.serie_id));
+  const temA = new Set(ca.map((x) => x.area_id));
+
+  const recarregar = () => { vinc.recarregar(); diariosQ.recarregar(); };
+  const alternar = async (tab, campo, id, marcado) => {
+    try {
+      if (marcado) await gravar(tab, (t) => t.insert({ usuario_id: uid, [campo]: id }));
+      else await gravar(tab, (t) => t.delete().eq('usuario_id', uid).eq(campo, id));
+      recarregar();
+    } catch (e) { toast.erro(e.message); }
+  };
+  const alternarTurma = async (itens, marcar) => {
+    try {
+      const ids = itens.map((d) => d.id).filter((id) => (marcar ? !temD.has(id) : temD.has(id)));
+      if (!ids.length) return;
+      if (marcar) await gravar('atribuicoes', (t) => t.insert(ids.map((id) => ({ usuario_id: uid, diario_id: id }))));
+      else await gravar('atribuicoes', (t) => t.delete().eq('usuario_id', uid).in('diario_id', ids));
+      recarregar();
+    } catch (e) { toast.erro(e.message); }
+  };
+
+  const outros = (d) => (d.atribuicoes || []).filter((a) => a.usuario_id !== uid)
+    .map((a) => (a.usuarios?.nome || a.usuarios?.email || '').split(' ')[0]).filter(Boolean);
+  const precisaPerfilCoord = usuario && (temS.size || temA.size) && usuario.perfil === 'professor';
 
   return (
-    <>
-      <div style={{ display: 'flex', gap: '1rem', marginBottom: '1rem', alignItems: 'center' }}>
-        <select value={ano} onChange={(e) => setAno(Number(e.target.value))}>
-          {[anoAtual, anoAtual - 1, anoAtual - 2].map((a) => <option key={a} value={a}>{a}</option>)}
+    <div>
+      <div className="filtros">
+        <select value={email} onChange={(e) => ir('admin', 'atribuicoes', encodeURIComponent(e.target.value))}>
+          <option value="">Escolha um usuário…</option>
+          {usuarios.filter((x) => x.ativo).map((x) => <option key={x.id} value={x.email}>{x.nome ? `${x.nome} (${x.email})` : x.email}</option>)}
         </select>
-        <small style={{ color: 'var(--texto-claro)' }}>{items.length} diário(s)</small>
+        {anos.length > 1 && <select value={anoSel} onChange={(e) => setAno(Number(e.target.value))}>{anos.map((a) => <option key={a}>{a}</option>)}</select>}
       </div>
-      <table className="tabela">
-        <thead>
-          <tr>
-            <th>Série</th>
-            <th>Turma</th>
-            <th>Disciplina</th>
-            <th>Professor</th>
-            <th>Peso B.</th>
-            <th>Peso C.</th>
-          </tr>
-        </thead>
-        <tbody>
-          {items.map((g) => (
-            <tr key={g.id}>
-              <td>{g.turmas?.series?.nome}</td>
-              <td>{g.turmas?.nome}</td>
-              <td>{g.materias?.nome}</td>
-              <td>{g.atribuicoes?.[0]?.usuarios?.nome || '—'}</td>
-              <td>{g.peso_bimestral != null ? `${Math.round(g.peso_bimestral * 100)}%` : '—'}</td>
-              <td>{g.peso_continuas != null ? `${Math.round(g.peso_continuas * 100)}%` : '—'}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </>
+      {!usuario ? <p className="ajuda">Escolha um usuário para definir em quais diários ele é professor e o que ele coordena.</p>
+        : (vinc.carregando && !vinc.dados) || (diariosQ.carregando && !diariosQ.dados) ? <Carregando />
+        : diariosQ.erro ? <Erro msg={diariosQ.erro} /> : (
+        <>
+          {precisaPerfilCoord ? <div className="faixa alerta">O perfil de {usuario.nome} ainda é <b>Professor</b>. Para ele ver o Painel e o Mapa da turma, mude o perfil para Coordenador na aba <a href="#/admin/usuarios">Usuários</a>.</div> : null}
+          <div className="atrib-layout">
+            <div>
+              <h3>Professor em ({temD.size} diários)</h3>
+              {porTurma.map((g) => (
+                <div key={g.id} className="atrib-turma">
+                  <div className="atrib-turma-nome">
+                    {g.nome}
+                    <button className="link-pequeno" onClick={() => alternarTurma(g.itens, true)}>todas</button>
+                    <button className="link-pequeno" onClick={() => alternarTurma(g.itens, false)}>nenhuma</button>
+                  </div>
+                  <div className="atrib-itens">
+                    {g.itens.map((d) => (
+                      <label key={d.id} className={`chip-v1 ${temD.has(d.id) ? 'on' : ''}`}>
+                        <input type="checkbox" checked={temD.has(d.id)} onChange={(e) => alternar('atribuicoes', 'diario_id', d.id, e.target.checked)} />
+                        {d.materias?.nome}
+                        {outros(d).length > 0 && <small> ({outros(d).join(', ')})</small>}
+                      </label>
+                    ))}
+                  </div>
+                </div>
+              ))}
+              {!porTurma.length && <p className="ajuda">Nenhum diário cadastrado em {anoSel}.</p>}
+            </div>
+            <div>
+              <h3>Coordenador de série</h3>
+              <p className="ajuda">Vê e corrige todas as matérias das séries marcadas.</p>
+              <div className="atrib-itens">
+                {series.map((s) => (
+                  <label key={s.id} className={`chip-v1 ${temS.has(s.id) ? 'on' : ''}`}>
+                    <input type="checkbox" checked={temS.has(s.id)} onChange={(e) => alternar('coord_series', 'serie_id', s.id, e.target.checked)} />{s.nome}
+                  </label>
+                ))}
+              </div>
+              <h3>Coordenador de área</h3>
+              <p className="ajuda">Vê e corrige as matérias da área em todas as séries.</p>
+              <div className="atrib-itens">
+                {areas.map((a) => (
+                  <label key={a.id} className={`chip-v1 ${temA.has(a.id) ? 'on' : ''}`}>
+                    <input type="checkbox" checked={temA.has(a.id)} onChange={(e) => alternar('coord_areas', 'area_id', a.id, e.target.checked)} />{a.nome}
+                  </label>
+                ))}
+              </div>
+            </div>
+          </div>
+        </>
+      )}
+    </div>
   );
 }
 
-// ============================================================
-// Períodos
-// ============================================================
-
+/* ------------------------------ Bimestres e prazos ------------------------------ */
 function Periodos() {
   const toast = useToast();
-  const anoAtual = new Date().getFullYear();
-  const [ano, setAno] = useState(anoAtual);
-
-  const { dados: periodos, carregando, recarregar } = useDados(
-    () => tabela('periodos', (q) => q.eq('ano_letivo', ano).order('bimestre')),
-    [ano]
-  );
-
-  const [salvando, setSalvando] = useState(false);
-  const [edits, setEdits] = useState({});
-
-  useEffect(() => { setEdits({}); }, [ano, periodos]);
-
-  function editField(id, campo, valor) {
-    setEdits((p) => ({ ...p, [`${id}_${campo}`]: valor }));
-  }
-
-  function getVal(p, campo) {
-    const k = `${p.id}_${campo}`;
-    return edits[k] !== undefined ? edits[k] : (p[campo] || '');
-  }
-
-  async function salvarTodos() {
-    setSalvando(true);
-    try {
-      for (const p of periodos) {
-        const inicio = getVal(p, 'inicio');
-        const fim = getVal(p, 'fim');
-        const aberto = getVal(p, 'aberto');
-        await gravar('periodos', (q) =>
-          q.update({ inicio, fim, aberto }).eq('id', p.id)
-        );
-      }
-      toast.ok('Períodos salvos.');
-      recarregar();
-    } catch (e) {
-      toast.erro('Erro: ' + e.message);
-    } finally {
-      setSalvando(false);
-    }
-  }
-
-  if (carregando) return <Carregando />;
-
-  return (
-    <>
-      <div style={{ display: 'flex', gap: '1rem', marginBottom: '1rem', alignItems: 'center' }}>
-        <select value={ano} onChange={(e) => setAno(Number(e.target.value))}>
-          {[anoAtual, anoAtual - 1].map((a) => <option key={a} value={a}>{a}</option>)}
-        </select>
-        <button className="btn btn-primario" onClick={salvarTodos} disabled={salvando}>
-          {salvando ? 'Salvando...' : 'Salvar períodos'}
-        </button>
-      </div>
-      <table className="tabela">
-        <thead>
-          <tr>
-            <th>Bimestre</th>
-            <th>Início</th>
-            <th>Fim</th>
-            <th>Aberto</th>
-          </tr>
-        </thead>
-        <tbody>
-          {(periodos || []).map((p) => (
-            <tr key={p.id}>
-              <td>{p.bimestre}º Bimestre</td>
-              <td><input type="date" value={getVal(p, 'inicio')} onChange={(e) => editField(p.id, 'inicio', e.target.value)} /></td>
-              <td><input type="date" value={getVal(p, 'fim')} onChange={(e) => editField(p.id, 'fim', e.target.value)} /></td>
-              <td>
-                <input
-                  type="checkbox"
-                  checked={getVal(p, 'aberto') === true || getVal(p, 'aberto') === 'true'}
-                  onChange={(e) => editField(p.id, 'aberto', e.target.checked)}
-                />
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </>
-  );
-}
-
-// ============================================================
-// Pesos
-// ============================================================
-
-function Pesos() {
-  return (
-    <div className="vazio">
-      <p>Configuração de pesos é feita por diário.</p>
-      <p>Acesse um diário e clique no nome do bloco (Prova Bimestral, Contínuas, Recuperação) para ajustar pesos dos pacotes.</p>
-    </div>
-  );
-}
-
-// ============================================================
-// Ano Letivo — copiar estrutura
-// ============================================================
-
-function AnoLetivo() {
-  const toast = useToast();
-  const anoAtual = new Date().getFullYear();
-  const [origem, setOrigem] = useState(anoAtual);
-  const [destino, setDestino] = useState(anoAtual + 1);
-  const [copiando, setCopiando] = useState(false);
-
-  async function copiar() {
-    if (origem === destino) { toast.erro('Origem e destino devem ser diferentes.'); return; }
-    setCopiando(true);
-    try {
-      const r = await rpc('admin_copiar_estrutura', { p_ano_origem: origem, p_ano_destino: destino });
-      toast.ok(`Estrutura copiada de ${origem} para ${destino}.`);
-    } catch (e) {
-      toast.erro('Erro: ' + e.message);
-    } finally {
-      setCopiando(false);
-    }
-  }
-
+  const p = useDados(() => tabela('periodos', (q) => q.order('ano_letivo', { ascending: false }).order('bimestre')), []);
+  if (p.carregando && !p.dados) return <Carregando />;
+  if (p.erro) return <Erro msg={p.erro} />;
+  const salvar = async (x, campos) => {
+    try { await gravar('periodos', (t) => t.update(campos).eq('id', x.id)); p.recarregar(); } catch (e) { toast.erro(e.message); p.recarregar(); }
+  };
+  const temPrazo = p.dados.length === 0 || 'prazo_lancamento' in p.dados[0];
   return (
     <div>
-      <p style={{ marginBottom: '1rem', color: 'var(--texto-claro)', fontSize: '0.85rem' }}>
-        Copia séries, turmas, disciplinas e grade curricular de um ano para outro.
-      </p>
-      <div style={{ display: 'flex', gap: '1rem', alignItems: 'center', flexWrap: 'wrap' }}>
-        <div className="form-grupo">
-          <label>Ano de origem</label>
-          <select value={origem} onChange={(e) => setOrigem(Number(e.target.value))}>
-            {[anoAtual - 1, anoAtual, anoAtual + 1].map((a) => <option key={a} value={a}>{a}</option>)}
-          </select>
-        </div>
-        <span style={{ fontSize: '1.5rem' }}>→</span>
-        <div className="form-grupo">
-          <label>Ano de destino</label>
-          <select value={destino} onChange={(e) => setDestino(Number(e.target.value))}>
-            {[anoAtual, anoAtual + 1, anoAtual + 2].map((a) => <option key={a} value={a}>{a}</option>)}
-          </select>
-        </div>
-        <button className="btn btn-primario" onClick={copiar} disabled={copiando}>
-          {copiando ? 'Copiando...' : 'Copiar estrutura'}
-        </button>
+      <p className="ajuda">Bimestre <b>fechado</b>: os lançamentos ficam bloqueados até o bimestre ser reaberto.</p>
+      <table className="tabela">
+        <thead><tr><th>Ano</th><th>Bimestre</th><th>Início</th><th>Fim</th>{temPrazo && <th>Prazo de lançamento</th>}<th>Fechado</th></tr></thead>
+        <tbody>
+          {p.dados.map((x) => (
+            <tr key={x.id}>
+              <td>{x.ano_letivo}</td><td>{x.bimestre}º</td>
+              {['inicio', 'fim', ...(temPrazo ? ['prazo_lancamento'] : [])].map((c) => (
+                <td key={c}><input type="date" defaultValue={x[c] || ''} onBlur={(e) => (e.target.value || null) !== (x[c] || null) && salvar(x, { [c]: e.target.value || null })} /></td>
+              ))}
+              <td><label className="check"><input type="checkbox" checked={!x.aberto} onChange={(e) => salvar(x, { aberto: !e.target.checked })} /> {x.aberto ? 'aberto' : 'fechado'}</label></td>
+            </tr>
+          ))}
+          {!p.dados.length && <tr><td colSpan={6} className="vazio">Nenhum bimestre cadastrado.</td></tr>}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+/* ------------------------------ Pesos por diário ------------------------------ */
+function Pesos() {
+  const toast = useToast();
+  const [ano, setAno] = useState(null);
+  const anosQ = useDados(() => tabela('turmas', (q) => q.select('ano_letivo')), []);
+  const anos = useMemo(() => {
+    const s = [...new Set((anosQ.dados || []).map((t) => t.ano_letivo))].sort((a, b) => b - a);
+    return s.length ? s : [new Date().getFullYear()];
+  }, [anosQ.dados]);
+  const anoSel = ano || anos[0];
+  const d = useDados(() => (anosQ.dados ? tabela('diarios', (q) => q
+    .select('id, peso_bimestral, peso_continuas, turma_id, turmas(nome, series(nome, ordem)), materias(nome, ordem, areas(ordem))')
+    .eq('ano_letivo', anoSel).limit(5000)) : Promise.resolve([])), [anoSel, !!anosQ.dados]);
+
+  if ((anosQ.carregando && !anosQ.dados) || (d.carregando && !d.dados)) return <Carregando />;
+  if (anosQ.erro || d.erro) return <Erro msg={anosQ.erro || d.erro} />;
+
+  const salvar = async (x, pb) => {
+    try {
+      await gravar('diarios', (t) => t.update({ peso_bimestral: pb, peso_continuas: Math.round((1 - pb) * 100) / 100 }).eq('id', x.id));
+      d.recarregar();
+    } catch (e) { toast.erro(e.message); }
+  };
+  const opcoes = [0, 0.3, 0.35, 0.4, 0.5];
+  const linhas = [...d.dados].sort((a, b) =>
+    (a.turmas?.series?.ordem ?? 999) - (b.turmas?.series?.ordem ?? 999)
+    || (a.turmas?.nome || '').localeCompare(b.turmas?.nome || '')
+    || (a.materias?.areas?.ordem ?? 999) - (b.materias?.areas?.ordem ?? 999)
+    || (a.materias?.ordem ?? 999) - (b.materias?.ordem ?? 999));
+  return (
+    <div>
+      <div className="filtros">{anos.length > 1 && <select value={anoSel} onChange={(e) => setAno(Number(e.target.value))}>{anos.map((a) => <option key={a}>{a}</option>)}</select>}</div>
+      <p className="ajuda">Peso da prova bimestral × contínuas em cada diário (vindo das Diretrizes de 2026).</p>
+      <table className="tabela">
+        <thead><tr><th>Série</th><th>Turma</th><th>Matéria</th><th>Prova bimestral</th><th>Contínuas</th></tr></thead>
+        <tbody>
+          {linhas.map((x) => (
+            <tr key={x.id}>
+              <td>{x.turmas?.series?.nome}</td><td>{turmaNum(x.turmas?.nome)}</td><td>{x.materias?.nome}</td>
+              <td><select value={Number(x.peso_bimestral)} onChange={(e) => salvar(x, Number(e.target.value))}>
+                {[...new Set([...opcoes, Number(x.peso_bimestral)])].sort((a, b) => a - b).map((o) => <option key={o} value={o}>{pct(o)}</option>)}
+              </select></td>
+              <td>{pct(x.peso_continuas)}</td>
+            </tr>
+          ))}
+          {!linhas.length && <tr><td colSpan={5} className="vazio">Nenhum diário em {anoSel}.</td></tr>}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+/* ------------------------------ Ano letivo ------------------------------ */
+function AnoLetivo() {
+  const toast = useToast();
+  const atual = new Date().getFullYear();
+  const [de, setDe] = useState(atual);
+  const [para, setPara] = useState(atual + 1);
+  const [copiando, setCopiando] = useState(false);
+  const copiar = async () => {
+    if (de === para) { toast.erro('Os anos de origem e destino precisam ser diferentes.'); return; }
+    if (!window.confirm(`Criar as turmas e diários de ${para} copiando a estrutura de ${de}? (não copia notas nem atribuições)`)) return;
+    setCopiando(true);
+    try {
+      const r = await rpcOk('admin_copiar_estrutura', { p_ano_origem: de, p_ano_destino: para });
+      toast.ok(`${r.turmas_copiadas} turmas e ${r.diarios_copiados} diários criados para ${para}.`);
+    } catch (e) { toast.erro(e.message); }
+    setCopiando(false);
+  };
+  return (
+    <div className="cartao-form">
+      <h3>Preparar novo ano letivo</h3>
+      <p className="ajuda">Copia séries/turmas, matérias e pesos de um ano para o outro. Depois, cadastre as atribuições dos professores e mude o ano letivo na planilha de alunos.</p>
+      <div className="form linha">
+        <label>De<input type="number" value={de} onChange={(e) => setDe(Number(e.target.value))} /></label>
+        <label>Para<input type="number" value={para} onChange={(e) => setPara(Number(e.target.value))} /></label>
+        <button className="btn primario" onClick={copiar} disabled={copiando}>{copiando ? 'Copiando…' : 'Copiar estrutura'}</button>
       </div>
     </div>
   );
 }
 
-// ============================================================
-// Importação
-// ============================================================
-
+/* ------------------------------ Importação ------------------------------ */
 function Importacao() {
+  const r = useDados(async () => {
+    const imp = await tabela('importacoes', (q) => q.order('created_at', { ascending: false }).limit(500));
+    const ids = [...new Set(imp.map((x) => x.detalhes?.diario_id).filter(Boolean))];
+    const diarios = ids.length
+      ? await tabela('diarios', (q) => q.select('id, turmas(nome, series(nome)), materias(nome)').in('id', ids))
+      : [];
+    return { imp, diarios: Object.fromEntries(diarios.map((d) => [d.id, d])) };
+  }, []);
+  if (r.carregando && !r.dados) return <Carregando />;
+  if (r.erro) return <Erro msg={r.erro} />;
+  const { imp, diarios } = r.dados;
+  const nErros = (x) => (Array.isArray(x.erros) ? x.erros.length : x.erros ? 1 : 0);
+  // última importação de cada diário × bimestre (reimportações substituem as anteriores)
+  const vistos = new Set();
+  const ultimas = imp.filter((x) => {
+    if (!x.detalhes?.diario_id) return true;
+    const k = `${x.tipo}|${x.detalhes.diario_id}|${x.detalhes.bimestre ?? ''}`;
+    if (vistos.has(k)) return false;
+    vistos.add(k); return true;
+  });
+  const qtdDiarios = new Set(ultimas.map((x) => x.detalhes?.diario_id).filter(Boolean)).size;
+  const importados = ultimas.reduce((s, x) => s + (x.importados || 0), 0);
+  const rejeitados = ultimas.reduce((s, x) => s + (x.rejeitados || 0), 0);
+  const comErro = ultimas.filter((x) => nErros(x)).length;
+  const nomeDiario = (id) => {
+    const d = diarios[id];
+    if (!d) return id ? `#${id}` : '';
+    return `${d.turmas?.series?.nome} ${d.turmas?.nome || ''} – ${d.materias?.nome}`;
+  };
+  const textoErros = (x) => (Array.isArray(x.erros) ? x.erros : x.erros ? [x.erros] : [])
+    .map((e) => (typeof e === 'string' ? e : JSON.stringify(e)));
   return (
-    <div className="vazio">
-      <p>Importação de dados via planilha.</p>
-      <p style={{ color: 'var(--texto-claro)', fontSize: '0.85rem' }}>Funcionalidade em desenvolvimento.</p>
+    <div>
+      <p className="ajuda">Registro das cópias feitas pelo Apps Script. As planilhas originais são apenas lidas.</p>
+      {ultimas.length > 0 && (
+        <div className="indicadores">
+          <div className="indicador"><div className="ind-valor">{qtdDiarios}</div><div className="ind-rotulo">Diários importados</div></div>
+          <div className="indicador"><div className="ind-valor">{importados.toLocaleString('pt-BR')}</div><div className="ind-rotulo">Notas importadas</div></div>
+          <div className={`indicador ${rejeitados ? 'alerta' : ''}`}><div className="ind-valor">{rejeitados}</div><div className="ind-rotulo">Rejeitadas</div></div>
+          <div className={`indicador ${comErro ? 'alerta' : ''}`}><div className="ind-valor">{comErro}</div><div className="ind-rotulo">Erros</div></div>
+        </div>
+      )}
+      <table className="tabela">
+        <thead><tr><th>Quando</th><th>Tipo</th><th>Diário</th><th className="num">Bimestre</th><th className="num">Total</th><th className="num">Importados</th><th className="num">Rejeitados</th><th>Avisos / erro</th></tr></thead>
+        <tbody>
+          {[...ultimas].sort((a, b) => nErros(b) - nErros(a) || (b.rejeitados || 0) - (a.rejeitados || 0) || (b.created_at > a.created_at ? 1 : -1)).map((x) => (
+            <tr key={x.id}>
+              <td>{dataHoraBR(x.created_at)}</td><td>{x.tipo}</td>
+              <td>{nomeDiario(x.detalhes?.diario_id)}</td>
+              <td className="num">{x.detalhes?.bimestre ? `${x.detalhes.bimestre}º` : ''}</td>
+              <td className="num">{x.total ?? ''}</td><td className="num">{x.importados ?? ''}</td>
+              <td className={`num ${x.rejeitados ? 'abaixo' : ''}`}>{x.rejeitados || ''}</td>
+              <td><small>{nErros(x) ? <b className="abaixo" title={textoErros(x).join('\n')}>ERRO: {textoErros(x).slice(0, 2).join(' · ')}{nErros(x) > 2 ? ` (+${nErros(x) - 2})` : ''}</b> : ''}</small></td>
+            </tr>
+          ))}
+          {!imp.length && <tr><td colSpan={8} className="vazio">Nenhuma importação registrada ainda.</td></tr>}
+        </tbody>
+      </table>
     </div>
   );
 }
 
-// ============================================================
-// Auditoria
-// ============================================================
+/* ------------------------------ Auditoria ------------------------------ */
+const TABELAS_AUDITADAS = ['notas', 'ajustes', 'avaliacoes', 'pacotes', 'matriculas', 'frequencia', 'usuarios', 'atribuicoes', 'coord_series', 'coord_areas', 'periodos', 'diarios', 'ver_como'];
 
 function Auditoria() {
-  const { dados: logs, carregando } = useDados(
-    () => tabela('auditoria', (q) => q.order('created_at', { ascending: false }).limit(100)),
-    []
-  );
-
-  if (carregando) return <Carregando />;
-
+  const [filtro, setFiltro] = useState('');
+  const a = useDados(() => tabela('auditoria', (q) => {
+    let r = q.select('*, usuarios(nome, email)').order('created_at', { ascending: false }).limit(300);
+    if (filtro) r = r.eq('tabela', filtro);
+    return r;
+  }), [filtro]);
   return (
-    <>
-      <p style={{ marginBottom: '1rem', color: 'var(--texto-claro)', fontSize: '0.85rem' }}>Últimas 100 ações registradas.</p>
-      <table className="tabela">
-        <thead>
-          <tr>
-            <th>Data/Hora</th>
-            <th>Usuário</th>
-            <th>Ação</th>
-            <th>Detalhes</th>
-          </tr>
-        </thead>
-        <tbody>
-          {(logs || []).map((l) => (
-            <tr key={l.id}>
-              <td style={{ fontSize: '0.75rem', whiteSpace: 'nowrap' }}>
-                {l.created_at ? new Date(l.created_at).toLocaleString('pt-BR') : '—'}
-              </td>
-              <td>{l.usuario_nome || l.usuario_email || '—'}</td>
-              <td><span className="chip">{l.acao}</span></td>
-              <td style={{ fontSize: '0.75rem', maxWidth: '300px', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                {typeof l.detalhes === 'object' ? JSON.stringify(l.detalhes) : l.detalhes || '—'}
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </>
+    <div>
+      <div className="filtros">
+        <select value={filtro} onChange={(e) => setFiltro(e.target.value)}>
+          <option value="">Todas as alterações</option>
+          {TABELAS_AUDITADAS.map((t) => <option key={t}>{t}</option>)}
+        </select>
+        <small className="cinza">últimas 300</small>
+      </div>
+      {a.carregando && !a.dados ? <Carregando /> : a.erro ? <Erro msg={a.erro} /> : (
+        <table className="tabela auditoria">
+          <thead><tr><th>Quando</th><th>Usuário</th><th>Tabela</th><th>Operação</th><th>Chave</th><th>Antes → Depois</th></tr></thead>
+          <tbody>
+            {a.dados.map((x) => (
+              <tr key={x.id}>
+                <td>{dataHoraBR(x.created_at)}</td>
+                <td>{x.usuarios?.email || ''}</td>
+                <td>{x.tabela}</td><td>{x.operacao}</td>
+                <td><code>{x.registro_id}</code></td>
+                <td><code>{resumo(x.dados_antes, x.dados_depois)}</code></td>
+              </tr>
+            ))}
+            {!a.dados.length && <tr><td colSpan={6} className="vazio">Nenhuma alteração registrada{filtro ? ` em ${filtro}` : ''}.</td></tr>}
+          </tbody>
+        </table>
+      )}
+    </div>
   );
 }
+
+function resumo(antes, depois) {
+  if (!antes) return JSON.stringify(depois)?.slice(0, 160);
+  if (!depois) return 'excluído: ' + JSON.stringify(antes).slice(0, 140);
+  const mud = Object.keys(depois).filter((k) => !/updated_at|created_at|atualizado_em|criado_em/.test(k) && JSON.stringify(antes[k]) !== JSON.stringify(depois[k]));
+  return mud.map((k) => `${k}: ${JSON.stringify(antes[k])} → ${JSON.stringify(depois[k])}`).join('; ');
+}
+
