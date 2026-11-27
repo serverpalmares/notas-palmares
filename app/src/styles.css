@@ -729,3 +729,7 @@ input:focus, select:focus, textarea:focus {
 @media (max-width: 900px) {
   .adm .atrib-layout { grid-template-columns: 1fr; }
 }
+.adm .tabela.matriz th.num, .adm .tabela.matriz td.num { padding: 4px 6px; min-width: 44px; }
+.adm .tabela.matriz tr.grupo td { background: #eef5f2; font-weight: 600; color: var(--primaria); font-size: 12px; }
+.adm .tabela.matriz td:first-child { min-width: 260px; }
+.adm .tabela select.inline { max-width: 220px; }
