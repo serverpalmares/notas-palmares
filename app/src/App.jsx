@@ -263,7 +263,7 @@ function Pagina({ pagina, params, ...rest }) {
     case 'admin':
       return <Admin params={params} {...rest} />;
     case 'secretaria':
-      return <Secretaria {...rest} />;
+      return <Secretaria params={params} {...rest} />;
     case 'aulas':
       return <DiarioClasse diarioId={params[0]} {...rest} />;
     default:
