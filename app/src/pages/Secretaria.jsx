@@ -33,8 +33,9 @@ export default function Secretaria() {
 
 function Disciplinas() {
   const toast = useToast();
-  const { dados, carregando, recarregar } = useDados(
-    () => tabela('disciplinas', (q) => q.order('nome')),
+  const { dados: areas } = useDados(() => tabela('areas', (q) => q.order('ordem')), []);
+  const { dados, carregando, erro, recarregar } = useDados(
+    () => tabela('materias', (q) => q.select('id, nome, area_id, ordem, ativa, areas(nome)').order('nome')),
     []
   );
   const [modal, setModal] = useState(null);
@@ -43,10 +44,11 @@ function Disciplinas() {
   async function salvar(form) {
     setSalvando(true);
     try {
+      const payload = { nome: form.nome, area_id: form.area_id ? Number(form.area_id) : null, ordem: Number(form.ordem) || 0, ativa: form.ativa !== false };
       if (form.id) {
-        await gravar('disciplinas', (q) => q.update({ nome: form.nome, area: form.area }).eq('id', form.id));
+        await gravar('materias', (q) => q.update(payload).eq('id', form.id));
       } else {
-        await gravar('disciplinas', (q) => q.insert({ nome: form.nome, area: form.area }));
+        await gravar('materias', (q) => q.insert(payload));
       }
       toast.ok(form.id ? 'Disciplina atualizada.' : 'Disciplina criada.');
       setModal(null);
@@ -59,22 +61,25 @@ function Disciplinas() {
   }
 
   if (carregando) return <Carregando />;
+  if (erro) return <Erro msg={erro} />;
 
   return (
     <>
-      <button className="btn btn-primario" style={{ marginBottom: '1rem' }} onClick={() => setModal({ nome: '', area: '' })}>
+      <button className="btn btn-primario" style={{ marginBottom: '1rem' }} onClick={() => setModal({ nome: '', area_id: areas?.[0]?.id || '', ordem: 0, ativa: true })}>
         + Nova disciplina
       </button>
       <table className="tabela">
         <thead>
-          <tr><th>Nome</th><th>Área</th><th></th></tr>
+          <tr><th>Nome</th><th>Área</th><th>Ordem</th><th>Ativa</th><th></th></tr>
         </thead>
         <tbody>
           {(dados || []).map((d) => (
             <tr key={d.id}>
               <td>{d.nome}</td>
-              <td>{d.area || '—'}</td>
-              <td><button className="btn btn-secundario btn-sm" onClick={() => setModal(d)}>Editar</button></td>
+              <td>{d.areas?.nome || '—'}</td>
+              <td>{d.ordem}</td>
+              <td>{d.ativa ? '✓' : '✗'}</td>
+              <td><button className="btn btn-secundario btn-sm" onClick={() => setModal({ ...d, area_id: d.area_id || '' })}>Editar</button></td>
             </tr>
           ))}
         </tbody>
@@ -85,7 +90,8 @@ function Disciplinas() {
           titulo={modal.id ? 'Editar disciplina' : 'Nova disciplina'}
           campos={[
             { nome: 'nome', label: 'Nome', tipo: 'text' },
-            { nome: 'area', label: 'Área', tipo: 'text' },
+            { nome: 'area_id', label: 'Área', tipo: 'select', opcoes: (areas || []).map((a) => ({ value: a.id, label: a.nome })) },
+            { nome: 'ordem', label: 'Ordem', tipo: 'number' },
           ]}
           form={modal}
           salvando={salvando}
@@ -334,7 +340,7 @@ function AtribuicoesSec() {
   const anoAtual = new Date().getFullYear();
   const [ano, setAno] = useState(anoAtual);
 
-  const { dados: disciplinas } = useDados(() => tabela('disciplinas', (q) => q.order('nome')), []);
+  const { dados: materias } = useDados(() => tabela('materias', (q) => q.eq('ativa', true).order('nome')), []);
   const { dados: turmas } = useDados(
     () => tabela('turmas', (q) => q.select('id, nome, serie_id, series(nome, ordem)').eq('ano_letivo', ano).order('nome')),
     [ano]
@@ -344,9 +350,9 @@ function AtribuicoesSec() {
     []
   );
 
-  const { dados: grade, carregando, recarregar } = useDados(
-    () => tabela('grade_curricular', (q) =>
-      q.select('id, disciplina_id, serie_id, turma_id, professor_id, peso_bimestral, peso_continuas, disciplinas(nome), series(nome), turmas(nome), usuarios(nome)')
+  const { dados: diarios, carregando, erro, recarregar } = useDados(
+    () => tabela('diarios', (q) =>
+      q.select('id, turma_id, materia_id, ano_letivo, peso_bimestral, peso_continuas, turmas(nome, serie_id, series(nome, ordem)), materias(nome), atribuicoes(id, usuario_id, usuarios(nome))')
        .eq('ano_letivo', ano)
        .order('id')
     ),
@@ -359,19 +365,35 @@ function AtribuicoesSec() {
   async function salvar(form) {
     setSalvando(true);
     try {
-      const payload = {
-        disciplina_id: Number(form.disciplina_id),
-        serie_id: Number(form.serie_id),
-        turma_id: Number(form.turma_id),
-        professor_id: form.professor_id || null,
-        ano_letivo: ano,
-        peso_bimestral: form.peso_bimestral != null ? Number(form.peso_bimestral) : 0.4,
-        peso_continuas: form.peso_continuas != null ? Number(form.peso_continuas) : 0.6,
-      };
       if (form.id) {
-        await gravar('grade_curricular', (q) => q.update(payload).eq('id', form.id));
+        // Atualizar diário existente (pesos)
+        await gravar('diarios', (q) => q.update({
+          peso_bimestral: form.peso_bimestral != null ? Number(form.peso_bimestral) : 0.4,
+          peso_continuas: form.peso_continuas != null ? Number(form.peso_continuas) : 0.6,
+        }).eq('id', form.id));
+
+        // Gerenciar atribuição do professor
+        const atribId = form.atribuicao_id;
+        if (form.professor_id && atribId) {
+          await gravar('atribuicoes', (q) => q.update({ usuario_id: form.professor_id }).eq('id', atribId));
+        } else if (form.professor_id && !atribId) {
+          await gravar('atribuicoes', (q) => q.insert({ usuario_id: form.professor_id, diario_id: form.id }));
+        } else if (!form.professor_id && atribId) {
+          await gravar('atribuicoes', (q) => q.delete().eq('id', atribId));
+        }
       } else {
-        await gravar('grade_curricular', (q) => q.insert(payload));
+        // Criar novo diário
+        const diario = await gravar('diarios', (q) => q.insert({
+          turma_id: Number(form.turma_id),
+          materia_id: Number(form.materia_id),
+          ano_letivo: ano,
+          peso_bimestral: form.peso_bimestral != null ? Number(form.peso_bimestral) : 0.4,
+          peso_continuas: form.peso_continuas != null ? Number(form.peso_continuas) : 0.6,
+        }).select('id').single());
+
+        if (form.professor_id && diario?.id) {
+          await gravar('atribuicoes', (q) => q.insert({ usuario_id: form.professor_id, diario_id: diario.id }));
+        }
       }
       toast.ok(form.id ? 'Atribuição atualizada.' : 'Atribuição criada.');
       setModal(null);
@@ -384,11 +406,18 @@ function AtribuicoesSec() {
   }
 
   if (carregando) return <Carregando />;
+  if (erro) return <Erro msg={erro} />;
 
   const turmasOrdenadas = (turmas || []).sort((a, b) => {
     const oa = a.series?.ordem ?? 999;
     const ob = b.series?.ordem ?? 999;
     return oa - ob || a.nome.localeCompare(b.nome);
+  });
+
+  const items = (diarios || []).sort((a, b) => {
+    const oa = a.turmas?.series?.ordem ?? 999;
+    const ob = b.turmas?.series?.ordem ?? 999;
+    return oa - ob || (a.turmas?.nome || '').localeCompare(b.turmas?.nome || '') || (a.materias?.nome || '').localeCompare(b.materias?.nome || '');
   });
 
   return (
@@ -398,8 +427,7 @@ function AtribuicoesSec() {
           {[anoAtual, anoAtual - 1].map((a) => <option key={a} value={a}>{a}</option>)}
         </select>
         <button className="btn btn-primario" onClick={() => setModal({
-          disciplina_id: disciplinas?.[0]?.id || '',
-          serie_id: turmasOrdenadas?.[0]?.serie_id || '',
+          materia_id: materias?.[0]?.id || '',
           turma_id: turmasOrdenadas?.[0]?.id || '',
           professor_id: '',
           peso_bimestral: 0.4,
@@ -407,7 +435,7 @@ function AtribuicoesSec() {
         })}>
           + Nova atribuição
         </button>
-        <small style={{ color: 'var(--texto-claro)' }}>{(grade || []).length} atribuição(ões)</small>
+        <small style={{ color: 'var(--texto-claro)' }}>{items.length} diário(s)</small>
       </div>
 
       <table className="tabela">
@@ -423,21 +451,21 @@ function AtribuicoesSec() {
           </tr>
         </thead>
         <tbody>
-          {(grade || []).map((g) => (
+          {items.map((g) => (
             <tr key={g.id}>
-              <td>{g.disciplinas?.nome}</td>
-              <td>{g.series?.nome}</td>
+              <td>{g.materias?.nome}</td>
+              <td>{g.turmas?.series?.nome}</td>
               <td>{g.turmas?.nome}</td>
-              <td>{g.usuarios?.nome || '— não atribuído —'}</td>
+              <td>{g.atribuicoes?.[0]?.usuarios?.nome || '— não atribuído —'}</td>
               <td>{g.peso_bimestral != null ? `${Math.round(g.peso_bimestral * 100)}%` : '—'}</td>
               <td>{g.peso_continuas != null ? `${Math.round(g.peso_continuas * 100)}%` : '—'}</td>
               <td>
                 <button className="btn btn-secundario btn-sm" onClick={() => setModal({
                   id: g.id,
-                  disciplina_id: g.disciplina_id,
-                  serie_id: g.serie_id,
+                  materia_id: g.materia_id,
                   turma_id: g.turma_id,
-                  professor_id: g.professor_id || '',
+                  professor_id: g.atribuicoes?.[0]?.usuario_id || '',
+                  atribuicao_id: g.atribuicoes?.[0]?.id || null,
                   peso_bimestral: g.peso_bimestral,
                   peso_continuas: g.peso_continuas,
                 })}>
@@ -452,7 +480,7 @@ function AtribuicoesSec() {
       {modal && (
         <ModalAtribuicao
           form={modal}
-          disciplinas={disciplinas || []}
+          materias={materias || []}
           turmas={turmasOrdenadas}
           professores={professores || []}
           salvando={salvando}
@@ -464,7 +492,7 @@ function AtribuicoesSec() {
   );
 }
 
-function ModalAtribuicao({ form: init, disciplinas, turmas, professores, salvando, onSave, fechar }) {
+function ModalAtribuicao({ form: init, materias, turmas, professores, salvando, onSave, fechar }) {
   const [form, setForm] = useState(init);
   const isEdit = !!form.id;
   const set = (k, v) => setForm((p) => ({ ...p, [k]: v }));
@@ -473,17 +501,13 @@ function ModalAtribuicao({ form: init, disciplinas, turmas, professores, salvand
     <Modal aberto titulo={isEdit ? 'Editar atribuição' : 'Nova atribuição'} fechar={fechar}>
       <div className="form-grupo" style={{ marginBottom: '0.75rem' }}>
         <label>Disciplina</label>
-        <select value={form.disciplina_id} onChange={(e) => set('disciplina_id', e.target.value)}>
-          {disciplinas.map((d) => <option key={d.id} value={d.id}>{d.nome}</option>)}
+        <select value={form.materia_id} onChange={(e) => set('materia_id', e.target.value)} disabled={isEdit}>
+          {materias.map((d) => <option key={d.id} value={d.id}>{d.nome}</option>)}
         </select>
       </div>
       <div className="form-grupo" style={{ marginBottom: '0.75rem' }}>
         <label>Turma</label>
-        <select value={form.turma_id} onChange={(e) => {
-          const t = turmas.find((t) => t.id === Number(e.target.value));
-          set('turma_id', e.target.value);
-          if (t) set('serie_id', t.serie_id);
-        }}>
+        <select value={form.turma_id} onChange={(e) => set('turma_id', e.target.value)} disabled={isEdit}>
           {turmas.map((t) => <option key={t.id} value={t.id}>{t.series?.nome} — {t.nome}</option>)}
         </select>
       </div>

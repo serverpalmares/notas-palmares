@@ -164,9 +164,9 @@ function Atribuicoes() {
   const anoAtual = new Date().getFullYear();
   const [ano, setAno] = useState(anoAtual);
 
-  const { dados: grade, carregando, recarregar } = useDados(
-    () => tabela('grade_curricular', (q) =>
-      q.select('id, disciplinas(nome), series(nome, ordem), turmas(nome), usuarios(nome, email), peso_bimestral, peso_continuas')
+  const { dados: diarios, carregando, erro, recarregar } = useDados(
+    () => tabela('diarios', (q) =>
+      q.select('id, turma_id, materia_id, ano_letivo, peso_bimestral, peso_continuas, turmas(nome, serie_id, series(nome, ordem)), materias(nome), atribuicoes(usuario_id, usuarios(nome, email))')
        .eq('ano_letivo', ano)
        .order('id')
     ),
@@ -174,11 +174,12 @@ function Atribuicoes() {
   );
 
   if (carregando) return <Carregando />;
+  if (erro) return <Erro msg={erro} />;
 
-  const items = (grade || []).sort((a, b) => {
-    const oa = a.series?.ordem ?? 999;
-    const ob = b.series?.ordem ?? 999;
-    return oa - ob || (a.turmas?.nome || '').localeCompare(b.turmas?.nome || '') || (a.disciplinas?.nome || '').localeCompare(b.disciplinas?.nome || '');
+  const items = (diarios || []).sort((a, b) => {
+    const oa = a.turmas?.series?.ordem ?? 999;
+    const ob = b.turmas?.series?.ordem ?? 999;
+    return oa - ob || (a.turmas?.nome || '').localeCompare(b.turmas?.nome || '') || (a.materias?.nome || '').localeCompare(b.materias?.nome || '');
   });
 
   return (
@@ -187,7 +188,7 @@ function Atribuicoes() {
         <select value={ano} onChange={(e) => setAno(Number(e.target.value))}>
           {[anoAtual, anoAtual - 1, anoAtual - 2].map((a) => <option key={a} value={a}>{a}</option>)}
         </select>
-        <small style={{ color: 'var(--texto-claro)' }}>{items.length} atribuição(ões)</small>
+        <small style={{ color: 'var(--texto-claro)' }}>{items.length} diário(s)</small>
       </div>
       <table className="tabela">
         <thead>
@@ -203,10 +204,10 @@ function Atribuicoes() {
         <tbody>
           {items.map((g) => (
             <tr key={g.id}>
-              <td>{g.series?.nome}</td>
+              <td>{g.turmas?.series?.nome}</td>
               <td>{g.turmas?.nome}</td>
-              <td>{g.disciplinas?.nome}</td>
-              <td>{g.usuarios?.nome || '—'}</td>
+              <td>{g.materias?.nome}</td>
+              <td>{g.atribuicoes?.[0]?.usuarios?.nome || '—'}</td>
               <td>{g.peso_bimestral != null ? `${Math.round(g.peso_bimestral * 100)}%` : '—'}</td>
               <td>{g.peso_continuas != null ? `${Math.round(g.peso_continuas * 100)}%` : '—'}</td>
             </tr>
