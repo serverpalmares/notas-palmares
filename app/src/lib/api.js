@@ -291,6 +291,28 @@ export async function listarUsuarios() {
   return data || [];
 }
 
+export async function criarUsuario(nome, email, perfil) {
+  const { data, error } = await supabase.rpc('criar_usuario', {
+    p_nome: nome,
+    p_email: email,
+    p_perfil: perfil,
+  });
+  if (error) throw error;
+  return data;
+}
+
+export async function atualizarUsuario(id, campos) {
+  const { data, error } = await supabase.rpc('atualizar_usuario', {
+    p_id: id,
+    p_nome: campos.nome || null,
+    p_email: campos.email || null,
+    p_perfil: campos.perfil || null,
+    p_ativo: campos.ativo !== undefined ? campos.ativo : null,
+  });
+  if (error) throw error;
+  return data;
+}
+
 // --- Períodos ---
 export async function listarPeriodos(anoLetivo) {
   const { data, error } = await supabase

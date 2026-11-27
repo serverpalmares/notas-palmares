@@ -35,7 +35,7 @@ function NavSection({ title, children }) {
 }
 
 export function Sidebar({ open, onClose }) {
-  const { isAdmin, isSecretaria, isCoordSerie, isCoordArea, canManage } = useAuth();
+  const { isAdmin, isRealAdmin, isSecretaria, isCoordSerie, isCoordArea, canManage } = useAuth();
 
   return (
     <>
@@ -106,17 +106,23 @@ export function Sidebar({ open, onClose }) {
             </NavSection>
           )}
 
-          {isAdmin && (
+          {(isAdmin || isRealAdmin) && (
             <NavSection title="Administração">
-              <NavLink to="/usuarios" className={navLinkClass} onClick={onClose}>
-                <UserCog size={18} /> Usuários
-              </NavLink>
-              <NavLink to="/periodos" className={navLinkClass} onClick={onClose}>
-                <Settings size={18} /> Períodos
-              </NavLink>
-              <NavLink to="/seguranca" className={navLinkClass} onClick={onClose}>
-                <Shield size={18} /> Segurança
-              </NavLink>
+              {isAdmin && (
+                <>
+                  <NavLink to="/usuarios" className={navLinkClass} onClick={onClose}>
+                    <UserCog size={18} /> Usuários
+                  </NavLink>
+                  <NavLink to="/periodos" className={navLinkClass} onClick={onClose}>
+                    <Settings size={18} /> Períodos
+                  </NavLink>
+                </>
+              )}
+              {isRealAdmin && (
+                <NavLink to="/seguranca" className={navLinkClass} onClick={onClose}>
+                  <Shield size={18} /> Segurança
+                </NavLink>
+              )}
             </NavSection>
           )}
         </div>

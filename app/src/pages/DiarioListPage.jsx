@@ -77,7 +77,7 @@ export function DiarioListPage() {
                   <Card
                     key={d.diario_id}
                     className="cursor-pointer hover:shadow-[var(--shadow-card-hover)] transition-shadow"
-                    onClick={() => navigate(`/diario/${d.diario_id}`)}
+                    onClick={() => navigate(`/diarios/${d.diario_id}`)}
                   >
                     <CardBody className="flex items-center justify-between gap-3">
                       <div className="flex items-center gap-3 min-w-0">

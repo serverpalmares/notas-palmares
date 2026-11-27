@@ -33,10 +33,14 @@ function RequireAuth() {
   return <Outlet />;
 }
 
-function RequireRole({ allow }) {
-  const { perfil } = useAuth();
+function RequireRole({ allow, allowRealAdmin }) {
+  const { perfil, isAdmin, isRealAdmin } = useAuth();
   if (!perfil) return <Navigate to="/login" replace />;
-  if (!allow.includes(perfil.perfil)) return <Navigate to="/" replace />;
+  // allowRealAdmin: permite admin real mesmo emulando outro perfil
+  if (allowRealAdmin && isRealAdmin) return <Outlet />;
+  // usa isAdmin etc. do useAuth (já respeita ver_como)
+  const perfilEfetivo = perfil.ver_como ? perfil.ver_como.perfil : perfil.perfil;
+  if (!allow.includes(perfilEfetivo)) return <Navigate to="/" replace />;
   return <Outlet />;
 }
 
@@ -98,6 +102,10 @@ export function App() {
           <Route element={<RequireRole allow={['administrador']} />}>
             <Route path="/usuarios" element={<UsuariosPage />} />
             <Route path="/periodos" element={<PeriodosPage />} />
+          </Route>
+
+          {/* Segurança — admin real sempre pode acessar (mesmo emulando) */}
+          <Route element={<RequireRole allow={['administrador']} allowRealAdmin />}>
             <Route path="/seguranca" element={<SegurancaPage />} />
           </Route>
         </Route>

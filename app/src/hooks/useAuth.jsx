@@ -54,11 +54,15 @@ export function AuthProvider({ children }) {
     setSession(null);
   };
 
-  const isAdmin = perfil?.perfil === 'administrador';
-  const isSecretaria = perfil?.perfil === 'secretaria';
-  const isProfessor = perfil?.perfil === 'professor';
-  const isCoordSerie = perfil?.perfil === 'coordenador_serie';
-  const isCoordArea = perfil?.perfil === 'coordenador_area';
+  // Perfil efetivo: se ver_como está ativo, usa o perfil emulado
+  const perfilEfetivo = perfil?.ver_como ? perfil.ver_como.perfil : perfil?.perfil;
+  const isRealAdmin = perfil?.perfil === 'administrador';
+
+  const isAdmin = perfilEfetivo === 'administrador';
+  const isSecretaria = perfilEfetivo === 'secretaria';
+  const isProfessor = perfilEfetivo === 'professor';
+  const isCoordSerie = perfilEfetivo === 'coordenador_serie';
+  const isCoordArea = perfilEfetivo === 'coordenador_area';
   const isStaff = !!session && !!perfil;
   const canManage = isAdmin || isSecretaria;
 
@@ -71,6 +75,7 @@ export function AuthProvider({ children }) {
         loginGoogle,
         logout,
         isAdmin,
+        isRealAdmin,
         isSecretaria,
         isProfessor,
         isCoordSerie,
