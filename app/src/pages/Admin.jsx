@@ -158,7 +158,7 @@ function Usuarios({ perfil, aoMudarPerfil }) {
 }
 
 /* ------------------------------ Atribuições ------------------------------ */
-function Atribuicoes({ emailUrl }) {
+export function Atribuicoes({ emailUrl, coordenacao = true, rota = 'admin' }) {
   const toast = useToast();
   const [ano, setAno] = useState(null);
   const base = useDados(() => Promise.all([
@@ -240,18 +240,18 @@ function Atribuicoes({ emailUrl }) {
   return (
     <div>
       <div className="filtros">
-        <select value={email} onChange={(e) => ir('admin', 'atribuicoes', encodeURIComponent(e.target.value))}>
+        <select value={email} onChange={(e) => ir(rota, 'atribuicoes', encodeURIComponent(e.target.value))}>
           <option value="">Escolha um usuário…</option>
           {usuarios.filter((x) => x.ativo).map((x) => <option key={x.id} value={x.email}>{x.nome ? `${x.nome} (${x.email})` : x.email}</option>)}
         </select>
         {anos.length > 1 && <select value={anoSel} onChange={(e) => setAno(Number(e.target.value))}>{anos.map((a) => <option key={a}>{a}</option>)}</select>}
       </div>
-      {!usuario ? <p className="ajuda">Escolha um usuário para definir em quais diários ele é professor e o que ele coordena.</p>
+      {!usuario ? <p className="ajuda">{coordenacao ? 'Escolha um usuário para definir em quais diários ele é professor e o que ele coordena.' : 'Escolha um professor para definir em quais diários ele dá aula.'}</p>
         : (vinc.carregando && !vinc.dados) || (diariosQ.carregando && !diariosQ.dados) ? <Carregando />
         : diariosQ.erro ? <Erro msg={diariosQ.erro} /> : (
         <>
-          {precisaPerfilCoord ? <div className="faixa alerta">O perfil de {usuario.nome} ainda é <b>Professor</b>. Para ele ver o Painel e o Mapa da turma, mude o perfil para Coordenador na aba <a href="#/admin/usuarios">Usuários</a>.</div> : null}
-          <div className="atrib-layout">
+          {coordenacao && precisaPerfilCoord ? <div className="faixa alerta">O perfil de {usuario.nome} ainda é <b>Professor</b>. Para ele ver o Painel e o Mapa da turma, mude o perfil para Coordenador na aba <a href="#/admin/usuarios">Usuários</a>.</div> : null}
+          <div className="atrib-layout" style={coordenacao ? undefined : { gridTemplateColumns: '1fr' }}>
             <div>
               <h3>Professor em ({temD.size} diários)</h3>
               {porTurma.map((g) => (
@@ -274,7 +274,7 @@ function Atribuicoes({ emailUrl }) {
               ))}
               {!porTurma.length && <p className="ajuda">Nenhum diário cadastrado em {anoSel}.</p>}
             </div>
-            <div>
+            {coordenacao && <div>
               <h3>Coordenador de série</h3>
               <p className="ajuda">Vê e corrige todas as matérias das séries marcadas.</p>
               <div className="atrib-itens">
@@ -293,7 +293,7 @@ function Atribuicoes({ emailUrl }) {
                   </label>
                 ))}
               </div>
-            </div>
+            </div>}
           </div>
         </>
       )}
@@ -313,7 +313,7 @@ function Periodos() {
   const temPrazo = p.dados.length === 0 || 'prazo_lancamento' in p.dados[0];
   return (
     <div>
-      <p className="ajuda">Bimestre <b>fechado</b>: os lançamentos ficam bloqueados até o bimestre ser reaberto.</p>
+      <p className="ajuda">Bimestre <b>fechado</b>: professores, coordenação de área e administração só visualizam; apenas a <b>coordenação de série</b> ainda pode corrigir notas.</p>
       <table className="tabela">
         <thead><tr><th>Ano</th><th>Bimestre</th><th>Início</th><th>Fim</th>{temPrazo && <th>Prazo de lançamento</th>}<th>Fechado</th></tr></thead>
         <tbody>
@@ -365,7 +365,7 @@ function Pesos() {
   return (
     <div>
       <div className="filtros">{anos.length > 1 && <select value={anoSel} onChange={(e) => setAno(Number(e.target.value))}>{anos.map((a) => <option key={a}>{a}</option>)}</select>}</div>
-      <p className="ajuda">Peso da prova bimestral × contínuas em cada diário (vindo das Diretrizes de 2026).</p>
+      <p className="ajuda">Peso da prova bimestral × contínuas em cada diário (vindo das Diretrizes de 2026). Só o administrador altera.</p>
       <table className="tabela">
         <thead><tr><th>Série</th><th>Turma</th><th>Matéria</th><th>Prova bimestral</th><th>Contínuas</th></tr></thead>
         <tbody>
