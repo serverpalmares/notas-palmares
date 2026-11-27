@@ -1,24 +1,34 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { useAuth } from '../hooks/useAuth';
-import { ativarVerComo, desativarVerComo } from '../lib/api';
+import { ativarVerComo, desativarVerComo, listarUsuarios } from '../lib/api';
 import { useToast } from '../components/ui/Toast';
 import { Card, CardBody } from '../components/ui/Card';
 import { Button } from '../components/ui/Button';
-import { Input, Select } from '../components/ui/Input';
 import { Badge } from '../components/ui/Badge';
 import { ShieldCheck, Eye, EyeOff, KeyRound } from 'lucide-react';
 
 export function SegurancaPage() {
   const { perfil, recarregarPerfil } = useAuth();
   const toast = useToast();
-  const [verComoEmail, setVerComoEmail] = useState('');
-  const [verComoAtivo, setVerComoAtivo] = useState(false);
+  const [usuarioAlvoId, setUsuarioAlvoId] = useState('');
+  const [usuarios, setUsuarios] = useState([]);
+  const verComoAtivo = !!perfil?.ver_como;
+
+  useEffect(() => {
+    listarUsuarios()
+      .then(setUsuarios)
+      .catch(() => {});
+  }, []);
 
   const handleVerComo = async () => {
     try {
-      await ativarVerComo(verComoEmail);
-      toast.success(`Ver como: ${verComoEmail}`);
-      setVerComoAtivo(true);
+      const res = await ativarVerComo(usuarioAlvoId);
+      if (res?.ok === false) {
+        toast.error(res.erro);
+        return;
+      }
+      toast.success(`Ver como: ${res.nome || 'ativado'}`);
+      setUsuarioAlvoId('');
       await recarregarPerfil();
     } catch (err) {
       toast.error(err.message);
@@ -29,12 +39,14 @@ export function SegurancaPage() {
     try {
       await desativarVerComo();
       toast.success('Voltou ao perfil original.');
-      setVerComoAtivo(false);
       await recarregarPerfil();
     } catch (err) {
       toast.error(err.message);
     }
   };
+
+  // Filtrar: só mostrar usuários diferentes do admin logado
+  const outrosUsuarios = usuarios.filter((u) => u.id !== perfil?.id);
 
   return (
     <div className="max-w-3xl mx-auto">
@@ -57,20 +69,28 @@ export function SegurancaPage() {
             </p>
             {verComoAtivo ? (
               <div className="flex items-center gap-3">
-                <Badge color="yellow">Visualizando como outro usuário</Badge>
+                <Badge color="yellow">
+                  Visualizando como: {perfil.ver_como.nome || perfil.ver_como.perfil}
+                </Badge>
                 <Button variant="secondary" size="sm" onClick={handleDesativarVerComo}>
                   <EyeOff size={14} /> Desativar
                 </Button>
               </div>
             ) : (
               <div className="flex gap-3">
-                <Input
-                  placeholder="email@colegiopalmares.com.br"
-                  value={verComoEmail}
-                  onChange={(e) => setVerComoEmail(e.target.value)}
-                  className="flex-1"
-                />
-                <Button onClick={handleVerComo} disabled={!verComoEmail}>
+                <select
+                  value={usuarioAlvoId}
+                  onChange={(e) => setUsuarioAlvoId(e.target.value)}
+                  className="flex-1 h-10 px-3 rounded-lg border border-palm-verde-escuro/20 bg-white text-sm text-palm-verde-escuro focus:outline-none focus:ring-2 focus:ring-palm-verde-claro/40"
+                >
+                  <option value="">Selecione um usuário...</option>
+                  {outrosUsuarios.map((u) => (
+                    <option key={u.id} value={u.id}>
+                      {u.nome} — {u.perfil.replace('_', ' ')}
+                    </option>
+                  ))}
+                </select>
+                <Button onClick={handleVerComo} disabled={!usuarioAlvoId}>
                   <Eye size={14} /> Ativar
                 </Button>
               </div>
