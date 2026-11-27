@@ -656,3 +656,76 @@ input:focus, select:focus, textarea:focus {
   .grade { font-size: 0.72rem; }
   .grade input.nota { width: 40px; font-size: 0.72rem; }
 }
+
+/* ============================================================
+   Administração — layout da v0.1 (escopo .adm), cores Palmares
+   ============================================================ */
+.adm { font-size: 14px; }
+.adm h1 { font-size: 22px; margin: 0; font-weight: 700; color: var(--texto); }
+.adm h3 { font-size: 15px; margin: 16px 0 8px; font-weight: 600; }
+.adm small, .adm .cinza { color: var(--texto-claro); }
+.adm input, .adm select, .adm textarea { font-size: 13px; border-radius: 6px; padding: 6px 8px; background: var(--branco); color: var(--texto); }
+.adm .cabecalho-pagina { display: flex; justify-content: space-between; align-items: center; gap: 16px; flex-wrap: wrap; margin-bottom: 12px; }
+.adm .abas-sub { display: flex; gap: 2px; border-bottom: 1px solid var(--borda); margin-bottom: 16px; overflow-x: auto; }
+.adm .abas-sub a { padding: 8px 14px; border-radius: 6px 6px 0 0; color: var(--texto-claro); border: 1px solid transparent; border-bottom: 0; white-space: nowrap; font-size: 13px; }
+.adm .abas-sub a:hover { text-decoration: none; color: var(--texto); }
+.adm .abas-sub a.ativa { background: var(--branco); color: var(--primaria); border-color: var(--borda); font-weight: 600; margin-bottom: -1px; }
+
+.adm .btn { border: 1px solid var(--borda); background: var(--branco); color: var(--texto); padding: 7px 12px; border-radius: 6px; cursor: pointer; white-space: nowrap; font-size: 13px; font-weight: 500; }
+.adm .btn:hover { border-color: var(--primaria); }
+.adm .btn:disabled { opacity: .5; cursor: default; }
+.adm .btn.primario { background: var(--primaria); border-color: var(--primaria); color: #fff; }
+.adm .btn.primario:hover:not(:disabled) { background: #01503f; }
+.adm .btn.perigo { color: #d4451f; }
+.adm .btn.pequeno { padding: 3px 8px; font-size: 12px; }
+.adm .link-pequeno { font-size: 12px; font-weight: normal; background: none; border: 0; color: var(--primaria); cursor: pointer; padding: 0 4px; }
+.adm .link-pequeno:hover { text-decoration: underline; }
+
+.adm .filtros { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 10px; }
+.adm .filtros input[type=search] { min-width: 260px; }
+.adm .check { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
+.adm .ajuda { color: var(--texto-claro); margin: 4px 0 12px; font-size: 13px; }
+.adm .vazio { padding: 30px; text-align: center; color: var(--texto-claro); }
+.adm .faixa { padding: 8px 12px; border-radius: 6px; margin: 8px 0; font-size: 13px; }
+.adm .faixa.alerta { background: #fff1e0; color: #8a4b0f; }
+.adm .abaixo { color: #d4451f; }
+
+.adm .form { display: flex; flex-direction: column; gap: 12px; }
+.adm .form label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--texto-claro); }
+.adm .form.linha { flex-direction: row; align-items: flex-end; flex-wrap: wrap; margin-bottom: 14px; gap: 12px; }
+.adm .form.linha > input { flex: 1; min-width: 160px; }
+.adm .form.linha label { flex-direction: row; align-items: center; }
+
+.adm .tabela { width: 100%; border-collapse: collapse; background: var(--branco); border: 1px solid var(--borda); border-radius: var(--radius); font-size: 13px; }
+.adm .tabela th { text-align: left; background: #f8f9f8; font-weight: 600; font-size: 13px; color: var(--texto); text-transform: none; letter-spacing: 0; padding: 8px; border-bottom: 1px solid var(--borda); position: sticky; top: 0; z-index: 1; }
+.adm .tabela td { padding: 6px 8px; border-bottom: 1px solid var(--borda); vertical-align: middle; }
+.adm .tabela tr:hover td { background: rgba(0,196,125,0.04); }
+.adm .tabela .num, .adm .tabela td.num, .adm .tabela th.num { text-align: center; font-variant-numeric: tabular-nums; }
+.adm .tabela td.acoes { display: flex; gap: 6px; justify-content: flex-end; }
+.adm .tabela input.inline, .adm .tabela select.inline { border-color: transparent; background: transparent; width: 100%; padding: 4px 6px; }
+.adm .tabela input.inline:hover, .adm .tabela select.inline:hover { border-color: var(--borda); }
+.adm .tabela select.inline { width: auto; cursor: pointer; }
+.adm .tabela tr.inativo td { color: #a3acb6; background: #fafafa; }
+.adm .tabela.auditoria code { font-size: 11px; word-break: break-all; }
+
+.adm .indicadores { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin-bottom: 14px; }
+.adm .indicador { background: var(--branco); border: 1px solid var(--borda); border-radius: var(--radius); padding: 12px 14px; }
+.adm .ind-valor { font-size: 24px; font-weight: 700; color: var(--primaria); }
+.adm .indicador.alerta .ind-valor { color: #d4451f; }
+.adm .ind-rotulo { color: var(--texto-claro); font-size: 12px; }
+
+.adm .atrib-layout { display: grid; grid-template-columns: 2fr 1fr; gap: 28px; }
+.adm .atrib-turma { margin-bottom: 10px; }
+.adm .atrib-turma-nome { font-weight: 600; margin-bottom: 4px; font-size: 13px; }
+.adm .atrib-itens { display: flex; flex-wrap: wrap; gap: 6px; }
+.adm .chip-v1 { display: inline-flex; align-items: center; gap: 4px; border: 1px solid var(--borda); border-radius: 14px; padding: 3px 10px; cursor: pointer; background: var(--branco); font-size: 12px; user-select: none; }
+.adm .chip-v1 input { margin: 0; padding: 0; }
+.adm .chip-v1 small { color: var(--texto-claro); }
+.adm .chip-v1.on { background: #e3f7ee; border-color: var(--primaria); }
+.adm .cartao-form { background: var(--branco); border: 1px solid var(--borda); border-radius: var(--radius); padding: 16px 20px; max-width: 640px; }
+.adm .cartao-form h3 { margin-top: 0; }
+.adm .cartao-form input[type=number] { width: 100px; }
+
+@media (max-width: 900px) {
+  .adm .atrib-layout { grid-template-columns: 1fr; }
+}
