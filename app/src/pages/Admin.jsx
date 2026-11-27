@@ -35,7 +35,10 @@ export default function Admin() {
 
 function Usuarios() {
   const toast = useToast();
-  const { dados: users, carregando, recarregar } = useDados(() => rpc('listar_usuarios'), []);
+  const { dados: users, carregando, erro, recarregar } = useDados(
+    () => tabela('usuarios', (q) => q.order('nome')),
+    []
+  );
   const [modal, setModal] = useState(null);
   const [salvando, setSalvando] = useState(false);
 
@@ -65,6 +68,7 @@ function Usuarios() {
   }
 
   if (carregando) return <Carregando />;
+  if (erro) return <Erro msg={erro} />;
 
   return (
     <>
