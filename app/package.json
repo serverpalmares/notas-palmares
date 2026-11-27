@@ -1,6 +1,6 @@
 {
   "name": "notas-palmares",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
   "type": "module",
   "description": "Sistema de gestão de notas — Colégio Palmares",
@@ -16,13 +16,10 @@
     "@supabase/supabase-js": "^2.119.2",
     "lucide-react": "^1.81.0",
     "react": "^19.3.1",
-    "react-dom": "^19.3.1",
-    "react-router-dom": "^7.18.7"
+    "react-dom": "^19.3.1"
   },
   "devDependencies": {
-    "@tailwindcss/vite": "^4.3.5",
     "@vitejs/plugin-react": "^6.3.0",
-    "tailwindcss": "^4.3.5",
     "vite": "^8.4.0"
   }
 }

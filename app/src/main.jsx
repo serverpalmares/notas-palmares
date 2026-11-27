@@ -1,22 +1,13 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { BrowserRouter } from 'react-router-dom';
-import { AuthProvider } from './hooks/useAuth';
-import { AlunoProvider } from './hooks/useAluno';
-import { ToastProvider } from './components/ui/Toast';
-import { App } from './App';
-import './styles/index.css';
+import { ToastProvider } from './ui';
+import App from './App';
+import './styles.css';
 
 createRoot(document.getElementById('root')).render(
   <StrictMode>
-    <BrowserRouter basename="/notas-palmares">
-      <ToastProvider>
-        <AuthProvider>
-          <AlunoProvider>
-            <App />
-          </AlunoProvider>
-        </AuthProvider>
-      </ToastProvider>
-    </BrowserRouter>
+    <ToastProvider>
+      <App />
+    </ToastProvider>
   </StrictMode>
 );
