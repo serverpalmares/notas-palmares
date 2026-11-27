@@ -1,7 +1,6 @@
 import { useState } from 'react';
 import { rpc } from '../lib/supabase';
 import { useDados, Carregando, Erro } from '../ui';
-import { pct, media, corMedia } from '../util';
 
 // ============================================================
 // Painel — visão geral do coordenador/admin
@@ -20,7 +19,20 @@ export default function Painel() {
   if (erro) return <Erro msg={erro} />;
   if (!dados) return <div className="vazio">Sem dados para {ano}.</div>;
 
-  const { series = [], turmas = [], diarios = [], estatisticas = {} } = dados;
+  const series = dados.series || [];
+
+  // Estatísticas agregadas
+  let totalTurmas = 0;
+  let totalDiarios = 0;
+  let totalAlunos = 0;
+  for (const s of series) {
+    const turmas = s.turmas || [];
+    totalTurmas += turmas.length;
+    for (const t of turmas) {
+      totalDiarios += t.diarios || 0;
+      totalAlunos += t.alunos_ativos || 0;
+    }
+  }
 
   return (
     <div>
@@ -35,83 +47,70 @@ export default function Painel() {
 
       {/* Cards resumo */}
       <div className="painel-cards">
-        <Card titulo="Turmas" valor={estatisticas.turmas ?? turmas.length} />
-        <Card titulo="Diários" valor={estatisticas.diarios ?? diarios.length} />
-        <Card titulo="Alunos" valor={estatisticas.alunos ?? '—'} />
-        <Card titulo="Notas lançadas" valor={estatisticas.notas_lancadas ?? '—'} />
+        <Card titulo="Séries" valor={series.length} />
+        <Card titulo="Turmas" valor={totalTurmas} />
+        <Card titulo="Diários" valor={totalDiarios} />
+        <Card titulo="Alunos ativos" valor={totalAlunos} />
       </div>
 
-      {/* Progresso por série */}
+      {/* Detalhe por série */}
       {series.length > 0 && (
         <section style={{ marginTop: '2rem' }}>
-          <h3 style={{ fontSize: '1rem', marginBottom: '0.75rem' }}>Progresso por série</h3>
+          <h3 style={{ fontSize: '1rem', marginBottom: '0.75rem' }}>Por série</h3>
           <table className="tabela">
             <thead>
               <tr>
                 <th>Série</th>
+                <th>Segmento</th>
                 <th>Turmas</th>
                 <th>Diários</th>
-                <th>Preenchimento</th>
+                <th>Alunos</th>
               </tr>
             </thead>
             <tbody>
-              {series.map((s) => (
-                <tr key={s.serie_id || s.nome}>
-                  <td>{s.nome}</td>
-                  <td>{s.turmas}</td>
-                  <td>{s.diarios}</td>
-                  <td>
-                    <div className="barra-progresso">
-                      <div
-                        className="barra-progresso-fill"
-                        style={{ width: pct(s.preenchimento || 0) }}
-                      />
-                    </div>
-                    <small style={{ color: 'var(--texto-claro)' }}>{pct(s.preenchimento || 0)}</small>
-                  </td>
-                </tr>
-              ))}
+              {series.map((s) => {
+                const turmas = s.turmas || [];
+                const diarios = turmas.reduce((acc, t) => acc + (t.diarios || 0), 0);
+                const alunos = turmas.reduce((acc, t) => acc + (t.alunos_ativos || 0), 0);
+                return (
+                  <tr key={s.id}>
+                    <td>{s.nome}</td>
+                    <td>{s.segmento || '—'}</td>
+                    <td>{turmas.length}</td>
+                    <td>{diarios}</td>
+                    <td>{alunos}</td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </section>
       )}
 
-      {/* Diários com notas pendentes */}
-      {diarios.length > 0 && (
+      {/* Detalhe por turma */}
+      {totalTurmas > 0 && (
         <section style={{ marginTop: '2rem' }}>
-          <h3 style={{ fontSize: '1rem', marginBottom: '0.75rem' }}>Diários</h3>
+          <h3 style={{ fontSize: '1rem', marginBottom: '0.75rem' }}>Por turma</h3>
           <table className="tabela">
             <thead>
               <tr>
-                <th>Matéria</th>
                 <th>Série</th>
                 <th>Turma</th>
-                <th>Professor</th>
-                <th>Preenchimento</th>
+                <th>Diários</th>
+                <th>Alunos ativos</th>
               </tr>
             </thead>
             <tbody>
-              {diarios.map((d) => (
-                <tr key={d.id || d.diario_id}>
-                  <td>
-                    <a href={`#/diario/${d.id || d.diario_id}/1`} style={{ color: 'var(--primaria)' }}>
-                      {d.materia}
-                    </a>
-                  </td>
-                  <td>{d.serie}</td>
-                  <td>{d.turma}</td>
-                  <td>{d.professor}</td>
-                  <td>
-                    <div className="barra-progresso">
-                      <div
-                        className="barra-progresso-fill"
-                        style={{ width: pct(d.preenchimento || 0) }}
-                      />
-                    </div>
-                    <small style={{ color: 'var(--texto-claro)' }}>{pct(d.preenchimento || 0)}</small>
-                  </td>
-                </tr>
-              ))}
+              {series.flatMap((s) =>
+                (s.turmas || []).map((t) => (
+                  <tr key={t.id}>
+                    <td>{s.nome}</td>
+                    <td>{t.nome}</td>
+                    <td>{t.diarios}</td>
+                    <td>{t.alunos_ativos}</td>
+                  </tr>
+                ))
+              )}
             </tbody>
           </table>
         </section>
