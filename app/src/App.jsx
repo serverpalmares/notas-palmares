@@ -261,7 +261,7 @@ function Pagina({ pagina, params, ...rest }) {
     case 'mapa':
       return <MapaTurma {...rest} />;
     case 'admin':
-      return <Admin {...rest} />;
+      return <Admin params={params} {...rest} />;
     case 'secretaria':
       return <Secretaria {...rest} />;
     case 'aulas':
