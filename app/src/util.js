@@ -2,23 +2,34 @@ import { useSyncExternalStore } from 'react';
 
 // ---------- Hash routing ----------
 
-function hashParts() {
+function parseHash() {
   const h = location.hash.replace(/^#\/?/, '');
   return h ? h.split('/') : [];
 }
 
-const listeners = new Set();
+let _cached = parseHash();
+let _lastHash = location.hash;
+
+function getSnapshot() {
+  if (location.hash !== _lastHash) {
+    _lastHash = location.hash;
+    _cached = parseHash();
+  }
+  return _cached;
+}
+
 function subscribe(cb) {
-  listeners.add(cb);
-  window.addEventListener('hashchange', cb);
-  return () => {
-    listeners.delete(cb);
-    window.removeEventListener('hashchange', cb);
+  const handler = () => {
+    _lastHash = location.hash;
+    _cached = parseHash();
+    cb();
   };
+  window.addEventListener('hashchange', handler);
+  return () => window.removeEventListener('hashchange', handler);
 }
 
 export function useRota() {
-  return useSyncExternalStore(subscribe, hashParts);
+  return useSyncExternalStore(subscribe, getSnapshot);
 }
 
 export function ir(...partes) {
