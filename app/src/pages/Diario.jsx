@@ -332,7 +332,7 @@ function Grade({ dados, est, edicoes, conflitos, editar, pode, sujo, abrirAv, ab
     const h = l1.getBoundingClientRect().height;
     ref.current.querySelectorAll('tr.l2 th').forEach((th) => { th.style.top = `${h}px`; });
     const nome = ref.current.querySelector('th.c-nome');
-    if (nome) ref.current.querySelectorAll('.c-sit').forEach((c) => { c.style.left = `${nome.offsetLeft + nome.offsetWidth}px`; });
+    if (nome) ref.current.querySelectorAll('.c-sit').forEach((c) => { c.style.left = `${nome.getBoundingClientRect().right - ref.current.getBoundingClientRect().left - ref.current.clientLeft}px`; });
   });
 
   return (
