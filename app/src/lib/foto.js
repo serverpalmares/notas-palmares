@@ -14,6 +14,28 @@ export async function urlFoto(path) {
   return data.signedUrl;
 }
 
+// Várias fotos de uma vez (carômetro): { path: url }
+export async function urlsFotos(paths) {
+  const res = {};
+  const faltam = [];
+  [...new Set(paths.filter(Boolean))].forEach((p) => {
+    const c = cache.get(p);
+    if (c && c.expira > Date.now()) res[p] = c.url; else faltam.push(p);
+  });
+  for (let i = 0; i < faltam.length; i += 100) {
+    const lote = faltam.slice(i, i + 100);
+    const { data, error } = await supabase.storage.from(BUCKET).createSignedUrls(lote, 3600);
+    if (error) continue;
+    (data || []).forEach((d) => {
+      if (d.signedUrl && d.path) {
+        res[d.path] = d.signedUrl;
+        cache.set(d.path, { url: d.signedUrl, expira: Date.now() + 50 * 60 * 1000 });
+      }
+    });
+  }
+  return res;
+}
+
 // Reduz para no máximo 600 px (lado maior) e converte em JPEG
 function reduzir(arquivo) {
   return new Promise((resolve, reject) => {
