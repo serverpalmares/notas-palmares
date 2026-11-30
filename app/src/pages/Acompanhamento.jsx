@@ -114,7 +114,7 @@ export default function Acompanhamento() {
           <div className="tabela-wrap">
             <table className="tabela">
               <thead>
-                <tr><th>Série / turma</th><th>Matéria</th><th>Professor(es)</th><th>Pacotes</th><th style={{ width: 200 }}>Lançado</th><th>Última alteração</th><th>Situação</th></tr>
+                <tr><th>Série / turma</th><th>Matéria</th><th>Professor(es)</th><th>Pacotes</th><th style={{ width: 200 }}>Lançado</th><th>Chamadas</th><th>Última alteração</th><th>Situação</th></tr>
               </thead>
               <tbody>
                 {filtradas.map((d) => {
@@ -129,16 +129,17 @@ export default function Acompanhamento() {
                         <div className="barra"><div className="barra-fill" style={{ width: pct + '%' }} /></div>
                         <span className="cinza pequeno">{d.avaliacoes} aval. · {d.lancadas}/{d.esperadas} notas</span>
                       </td>
+                      <td className="pequeno">{d.aulas_previstas ? <span className={d.chamadas < d.aulas_previstas ? 'texto-alerta' : 'cinza'} title="Chamadas feitas / aulas até hoje">{Math.min(d.chamadas, d.aulas_previstas)}/{d.aulas_previstas}</span> : <span className="cinza">—</span>}</td>
                       <td className="cinza pequeno">{dataHora(d.ultima)}</td>
                       <td><span className={`status ${STATUS[d.st].c}`}>{STATUS[d.st].t}</span></td>
                     </tr>
                   );
                 })}
-                {!filtradas.length && <tr><td colSpan={7} className="vazio-linha">Nenhum diário com esses filtros.</td></tr>}
+                {!filtradas.length && <tr><td colSpan={8} className="vazio-linha">Nenhum diário com esses filtros.</td></tr>}
               </tbody>
             </table>
           </div>
-          <p className="ajuda-rodape">“Lançado” conta as notas das avaliações bimestrais e contínuas dos alunos ativos (o “-” de não avaliado conta como lançado). Recuperação não entra na conta.</p>
+          <p className="ajuda-rodape">“Lançado” conta as notas das avaliações bimestrais e contínuas dos alunos ativos (o “-” de não avaliado conta como lançado). Recuperação não entra na conta. “Chamadas” = aulas com chamada feita / aulas do horário até hoje.</p>
 
           <h3 className="secao-titulo">Alertas do {bim}º bimestre</h3>
           {!alertas.length && <div className="cinza">Nenhum alerta.</div>}
