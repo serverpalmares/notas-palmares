@@ -953,3 +953,57 @@ a.opcao-turma:hover { box-shadow: var(--shadow-hover); transform: translateY(-2p
   .grade.mapa.todos th.sub, .grade.mapa.todos td.nota { min-width: 0; padding: 1px 2px !important; font-size: 6.5pt; }
 }
 .check input[type=checkbox], .check input[type=radio] { min-width: 0 !important; width: auto; padding: 0; }
+
+/* ============================================================
+   Lote 3 (30/11/2026) — aulas (chamada, plano, frequência), horários e calendário
+   ============================================================ */
+.tag-aviso { font-size: 0.7rem; font-weight: 600; color: #7a5200; background: #fff3cd; border-radius: 10px; padding: 1px 8px; white-space: nowrap; }
+.tag-ok { font-size: 0.72rem; font-weight: 600; color: var(--verde-escuro); background: #d9f7ea; border-radius: 10px; padding: 1px 8px; }
+.aulas-layout { display: grid; grid-template-columns: 250px 1fr; gap: 16px; align-items: start; }
+@media (max-width: 800px) { .aulas-layout { grid-template-columns: 1fr; } }
+.aulas-lista { background: var(--branco); border-radius: var(--radius); box-shadow: var(--shadow); max-height: calc(100vh - 260px); overflow-y: auto; position: sticky; top: 70px; }
+.aulas-mes { font-size: 0.68rem; text-transform: uppercase; letter-spacing: .05em; color: var(--texto-claro); padding: 10px 12px 4px; background: #f8f9f8; position: sticky; top: 0; }
+.aula-item { display: flex; width: 100%; justify-content: space-between; align-items: center; gap: 8px; padding: 8px 12px; border-bottom: 1px solid #eef1ef; text-align: left; font-size: 0.82rem; }
+.aula-item:hover { background: rgba(0,196,125,0.07); }
+.aula-item.sel { background: var(--amarelo); box-shadow: inset 3px 0 0 var(--verde-escuro); }
+.aula-item.futura { color: var(--texto-claro); }
+.aula-data small { color: var(--texto-claro); margin-left: 4px; }
+.aula-status { display: inline-flex; gap: 4px; align-items: center; }
+.st { display: inline-flex; align-items: center; gap: 2px; font-size: 0.65rem; font-weight: 700; border-radius: 8px; padding: 1px 6px; }
+.st.ok { background: #d9f7ea; color: var(--verde-escuro); }
+.st.pend { background: #ffe7df; color: #a33a17; }
+.st.plano { background: var(--azul-claro); color: var(--azul-escuro); }
+.aula-editor { background: var(--branco); border-radius: var(--radius); box-shadow: var(--shadow); padding: 16px 20px; min-height: 300px; }
+.aula-cab { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; margin-bottom: 10px; }
+.aula-cab h2 { font-size: 1.05rem; color: var(--verde-escuro); text-transform: capitalize; }
+.check.repetir { background: #f3f8f6; border-radius: 6px; padding: 6px 10px; margin-bottom: 10px; }
+.aula-sec { border-top: 1px solid #eef1ef; padding-top: 12px; margin-top: 12px; }
+.aula-sec-cab { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; margin-bottom: 8px; }
+.aula-sec h3 { font-size: 0.92rem; color: var(--verde-escuro); }
+.chamada-vazia { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; margin-bottom: 8px; }
+.chamada-lista { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 4px; }
+.chamada-lista.apagada { opacity: 0.7; }
+.chamada-aluno { display: flex; align-items: center; gap: 8px; padding: 6px 10px; border: 1px solid #e3e8e5; border-radius: 6px; background: var(--branco); text-align: left; font-size: 0.82rem; }
+.chamada-aluno:hover:not(:disabled) { border-color: var(--verde-claro); }
+.chamada-aluno .num { width: 22px; color: var(--texto-claro); font-size: 0.72rem; }
+.chamada-aluno .nome { flex: 1; }
+.chamada-aluno .pf { width: 24px; text-align: center; font-weight: 700; border-radius: 4px; }
+.chamada-aluno .pf.p { color: var(--verde-escuro); }
+.chamada-aluno.falta { background: #fff1ec; border-color: #ffb9a4; }
+.chamada-aluno.falta .pf { background: var(--laranja-escuro); color: #fff; }
+.chamada-aluno.inativo { opacity: 0.5; text-decoration: line-through; }
+.campo-texto { display: flex; flex-direction: column; gap: 3px; margin-bottom: 8px; }
+.campo-texto > span { font-size: 0.7rem; color: var(--texto-claro); text-transform: uppercase; letter-spacing: .03em; }
+.campo-texto textarea { width: 100%; padding: 8px 10px; font-size: 0.86rem; font-family: inherit; resize: vertical; border: 1px solid var(--borda); border-radius: 6px; }
+.campo-texto textarea:disabled { background: #f6f7f6; }
+tr.inativo td { color: #9aa7a2; }
+
+/* Secretaria: horário */
+.adm .horario-wrap { overflow-x: auto; }
+.adm .tabela.horario { max-width: 980px; }
+.adm .tabela.horario td { padding: 4px; }
+.adm .tabela.horario td select { width: 100%; min-width: 130px; font-size: 12px; padding: 4px 6px; }
+.adm .tabela.horario td.cheio select { background: #eef9f3; border-color: #b9e3cf; }
+.chips-resumo { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip-resumo { font-size: 12px; background: var(--branco); border: 1px solid var(--borda); border-radius: 14px; padding: 3px 10px; }
+.chip-resumo.zero { color: #a33a17; border-color: #ffb9a4; }
