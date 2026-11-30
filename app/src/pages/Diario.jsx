@@ -1,5 +1,6 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { rpc } from '../lib/supabase';
+import { definirGuarda } from '../util';
 import { Modal, useToast, Carregando } from '../ui';
 import './diario.css';
 
@@ -79,7 +80,7 @@ function Cabecalho({ d, aba, diarioId, sujo }) {
       <nav className="dia-abas">
         {ABAS.map(([k, t]) => (
           <a key={k} className={aba === k ? 'ativa' : ''} href={`#/diario/${diarioId}/${k}`}
-             onClick={(e) => { if (sujo && !window.confirm('Há notas não salvas. Sair mesmo assim?')) e.preventDefault(); }}>{t}</a>
+             >{t}</a>
         ))}
       </nav>
     </div>
@@ -182,6 +183,12 @@ function Bimestre({ diarioId, bimestre }) {
       setSalvando(false);
     }
   }, [qtdEdicoes, salvando, est, edicoes, conflitos, diarioId, bimestre, carregar, toast]);
+
+  // Guarda de saída: menu, links e botão Voltar perguntam antes de descartar
+  useEffect(() => {
+    definirGuarda(qtdEdicoes > 0, salvar);
+    return () => definirGuarda(false, null);
+  }, [qtdEdicoes, salvar]);
 
   useEffect(() => {
     const f = (e) => { if ((e.ctrlKey || e.metaKey) && e.key === 's') { e.preventDefault(); salvar(); } };
@@ -356,7 +363,7 @@ function Grade({ dados, est, edicoes, conflitos, editar, pode, sujo, abrirAv, ab
             <th className="res">Contínuas</th>
             <th className="res">Recup.</th>
             <th className="res" title="Arredondamento: acréscimo do professor (0,1 a 0,9)">Arredond.</th>
-            <th className="res" title="Nota do conselho de classe (coordenação) — substitui o resultado">Conselho</th>
+            <th className="res" title="Nota do conselho de classe (coordenação) — vira a média final do bimestre">Conselho</th>
             <th className="res" title="Bônus da coordenação (até 10 pontos), a pedido do professor">Bônus</th>
             {grupos.map(({ b, avs }) => [
               ...(avs.length === 0 ? [<th key={`${b}-vazio`} className={`av vazio-col g-${b}`}><small>sem avaliações</small></th>] : []),
@@ -413,7 +420,7 @@ const Linha = memo(function Linha({ l, al, grupos, extra, notas, ed, conflitos, 
       <td className={`res final clicavel ${corMedia(m?.media_final)}`} onClick={() => abrirDetalhe(mat)} title="Ver composição e histórico">
         {media(m?.media_final)}
         {ORIGEM[m?.origem] && <span className={`origem o-${m.origem}`} title={ORIGEM[m.origem][1]}>{ORIGEM[m.origem][0]}</span>}
-        {m?.bonus != null && <span className="origem o-bonus" title="Com bônus">+</span>}
+        {m?.bonus != null && m?.conselho == null && <span className="origem o-bonus" title="Com bônus">+</span>}
       </td>
       <td className="res">{media(m?.nota_bimestral)}</td>
       <td className="res">{media(m?.nota_continuas)}</td>
@@ -704,7 +711,7 @@ function ModalAjuste({ dados, est, mat, campo, fechar, salvarAjuste }) {
         <br />
         {campo === 'bonus'
           ? 'O bônus (até 10 pontos) é somado no final, a pedido do professor — por exemplo, participação no Fórum de debates.'
-          : 'A nota do conselho substitui o resultado do bimestre. A nota calculada continua guardada e visível no histórico.'}
+          : 'A nota do conselho passa a ser a média final do bimestre: arredondamento e bônus deixam de somar (continuam registrados). A nota calculada continua guardada e visível no histórico.'}
       </p>
       <div className="dia-form">
         <label>{campo === 'bonus' ? 'Pontos (até 10)' : 'Nota (0 a 100)'}<input autoFocus inputMode="decimal" value={valor} onChange={(e) => setValor(e.target.value)} /></label>
@@ -754,8 +761,8 @@ function ModalDetalhe({ dados, est, mat, diarioId, bimestre, fechar }) {
               ? (recAplicada ? `aplicada: resultado ${media(m.apos_recuperacao)} (máx. entre média e recuperação, limite 50)` : 'não aplicada (só vale se a média < 50 e for maior que ela)')
               : 'só vale se a média < 50')}
           {linha('Conselho', m.conselho != null ? media(m.conselho) : '—', aj.conselho?.justificativa ? `“${aj.conselho.justificativa}” · ${aj.conselho.por || ''}` : 'substitui o resultado')}
-          {linha('Arredondamento (professor)', num(m.acrescimo) || '—', '0,1 a 0,9')}
-          {linha('Bônus (coordenação)', num(m.bonus) || '—', aj.bonus?.justificativa ? `“${aj.bonus.justificativa}” · ${aj.bonus.por || ''}` : 'até 10 pontos')}
+          {linha('Arredondamento (professor)', num(m.acrescimo) || '—', m.conselho != null && m.acrescimo != null ? 'não aplicado: há nota do conselho' : '0,1 a 0,9')}
+          {linha('Bônus (coordenação)', num(m.bonus) || '—', m.conselho != null && m.bonus != null ? 'não aplicado: há nota do conselho' : (aj.bonus?.justificativa ? `“${aj.bonus.justificativa}” · ${aj.bonus.por || ''}` : 'até 10 pontos'))}
           {linha('Média final', media(m.media_final) || '—', 'limite 100', true)}
         </tbody>
       </table>
@@ -837,7 +844,7 @@ function Anual({ diarioId }) {
               return (
                 <tr key={a.matricula_id} className={atv ? '' : 'inativo'}>
                   <td className="fixa c-num">{a.numero ?? ''}</td>
-                  <td className="fixa c-nome">{a.nome}</td>
+                  <td className="fixa c-nome"><a href={`#/aluno/${a.matricula_id}`} title="Abrir boletim do aluno">{a.nome}</a></td>
                   {[a.b1, a.b2, a.b3, a.b4].map((v, i) => <td key={i} className={`res ${corMedia(v)}`}>{media(v)}</td>)}
                   <td className={`res final ${corMedia(a.media_anual)}`}>
                     {media(a.media_anual)}{a.bimestres > 0 && a.bimestres < 4 ? <small className="parcial"> parcial</small> : null}
