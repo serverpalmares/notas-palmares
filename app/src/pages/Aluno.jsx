@@ -1,16 +1,19 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { FileDown, ArrowLeft, Camera, Trash2, Search } from 'lucide-react';
+import { FileDown, FileSpreadsheet, ArrowLeft, Camera, Trash2, Search } from 'lucide-react';
 import { rpc } from '../lib/supabase';
 import { useDados, useToast, Carregando, Erro } from '../ui';
 import { useSessao, rotuloTurma } from '../lib/sessao';
 import { definirGuarda } from '../util';
 import { urlFoto, enviarFoto, removerFoto } from '../lib/foto';
+import { novaPlanilha, baixarPlanilha, imprimirComponente, registrarExportacao, fotoBase64 } from '../lib/exportar';
+import { xlsxBoletimAluno, xlsxFicha, ImpFicha, fichaDeAlunoFicha } from '../lib/relatorios';
 
 // ============================================================
 // Página do aluno — Boletim (todas as matérias visíveis para quem abre) e Cadastro
 // Rota: #/aluno/<matriculaId>[/cadastro]
 // Professor: boletim só das matérias que leciona. Secretaria, coordenação e admin: todas.
 // Cadastro (contatos): Secretaria, coordenação e admin; edição: Secretaria e admin.
+// Exportar (PDF/Excel): boletim → Secretaria, coordenação e admin; ficha cadastral → Secretaria e admin.
 // ============================================================
 
 const f1 = new Intl.NumberFormat('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
@@ -43,6 +46,10 @@ export function FotoAluno({ path, nome, tamanho = 72 }) {
 
 export default function Aluno({ matriculaId, aba }) {
   const id = Number(matriculaId);
+  const toast = useToast();
+  const sessao = useSessao();
+  const autor = sessao.perfil?.nome || '';
+  const [gerando, setGerando] = useState(false);
   const bol = useDados(() => chamar('boletim_matricula', { p_matricula_id: id }), [id]);
   const alunoId = bol.dados?.aluno?.aluno_id;
   const ficha = useDados(() => (alunoId ? chamar('aluno_ficha', { p_aluno_id: alunoId }) : Promise.resolve(null)), [alunoId]);
@@ -56,6 +63,32 @@ export default function Aluno({ matriculaId, aba }) {
   const abaAtual = aba === 'cadastro' && podeCadastro ? 'cadastro' : 'boletim';
   const fotoPath = ficha.dados?.aluno?.foto_path ?? a.foto_path;
   const recarregar = () => { bol.recarregar(); ficha.recarregar(); };
+  const podeExportarBoletim = !!bol.dados.analise;                 // Secretaria, coordenação e admin
+  const podeExportarFicha = sessao.isAdmin || sessao.isSecretaria;
+  const fichaRel = () => fichaDeAlunoFicha(ficha.dados, rotuloTurma(a.serie, a.turma, a.turmas_na_serie), a.numero, a.situacao, a.ano);
+
+  async function excel(fn, nome, tipo) {
+    setGerando(true);
+    try {
+      const wb = await novaPlanilha();
+      await fn(wb);
+      await baixarPlanilha(wb, nome);
+      registrarExportacao(tipo, 'xlsx', { aluno_id: alunoId, matricula_id: id });
+    } catch (e) { console.error(e); toast.erro('Não foi possível gerar a planilha: ' + e.message); }
+    setGerando(false);
+  }
+  const boletimExcel = () => excel((wb) => xlsxBoletimAluno(wb, bol.dados, { autor }), `Boletim - ${a.nome} - ${a.ano}`, 'boletim_aluno');
+  const fichaExcel = () => excel(async (wb) => {
+    const f = fichaRel();
+    const foto = f.foto_path ? await fotoBase64(await urlFoto(f.foto_path), 360) : null;
+    xlsxFicha(wb, f, foto, { autor });
+  }, `Ficha - ${a.nome}`, 'ficha');
+  async function fichaPdf() {
+    const f = fichaRel();
+    const url = f.foto_path ? await urlFoto(f.foto_path) : null;
+    registrarExportacao('ficha', 'pdf', { aluno_id: alunoId, matricula_id: id });
+    await imprimirComponente(<ImpFicha ficha={f} urlFoto={url} autor={autor} />, { titulo: `Ficha - ${a.nome}` });
+  }
 
   return (
     <div className="pag aluno-pag">
@@ -71,10 +104,23 @@ export default function Aluno({ matriculaId, aba }) {
             {a.situacao !== 'ativo' && <> · <span className="tag-alerta">{SITUACAO[a.situacao] || a.situacao}</span></>}
           </p>
         </div>
-        {abaAtual === 'boletim' && (
-          <button className="btn btn-primario nao-imprimir" onClick={() => exportarPdf(a)}>
-            <FileDown size={16} style={{ verticalAlign: '-3px' }} /> Exportar PDF
-          </button>
+        {abaAtual === 'boletim' && podeExportarBoletim && (
+          <div className="botoes-exportar nao-imprimir">
+            <button className="btn btn-primario" onClick={() => { registrarExportacao('boletim_aluno', 'pdf', { aluno_id: alunoId, matricula_id: id }); exportarPdf(a); }}>
+              <FileDown size={16} style={{ verticalAlign: '-3px' }} /> Exportar PDF
+            </button>
+            <button className="btn btn-primario btn-excel" onClick={boletimExcel} disabled={gerando}>
+              <FileSpreadsheet size={16} style={{ verticalAlign: '-3px' }} /> {gerando ? 'Gerando…' : 'Exportar Excel'}
+            </button>
+          </div>
+        )}
+        {abaAtual === 'cadastro' && podeExportarFicha && ficha.dados && (
+          <div className="botoes-exportar nao-imprimir">
+            <button className="btn btn-primario" onClick={fichaPdf}><FileDown size={16} style={{ verticalAlign: '-3px' }} /> Ficha em PDF</button>
+            <button className="btn btn-primario btn-excel" onClick={fichaExcel} disabled={gerando}>
+              <FileSpreadsheet size={16} style={{ verticalAlign: '-3px' }} /> {gerando ? 'Gerando…' : 'Ficha em Excel'}
+            </button>
+          </div>
         )}
       </div>
 

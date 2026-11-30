@@ -1,8 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
-import { FileDown } from 'lucide-react';
+import { FileDown, FileSpreadsheet } from 'lucide-react';
 import { rpc } from '../lib/supabase';
-import { useDados, Carregando, Erro } from '../ui';
+import { useDados, useToast, Carregando, Erro } from '../ui';
 import { useSessao, rotuloTurma } from '../lib/sessao';
+import { novaPlanilha, baixarPlanilha, registrarExportacao } from '../lib/exportar';
+import { xlsxMapa } from '../lib/relatorios';
 
 // ============================================================
 // Mapa da turma — alunos × matérias (média final do bimestre ou anual)
@@ -15,7 +17,9 @@ const mediaDe = (vals) => { const v = vals.filter((x) => x !== null && x !== und
 const SITUACAO = { transferido: 'Transferido', desistente: 'Desistente', trancado: 'Trancado' };
 
 export default function MapaTurma() {
-  const { anoVigente, anos } = useSessao();
+  const { anoVigente, anos, perfil } = useSessao();
+  const [gerando, setGerando] = useState(false);
+  const toast = useToast();
   const [ano, setAno] = useState(anoVigente);
   const [turmaId, setTurmaId] = useState('');
   const [periodo, setPeriodo] = useState('1'); // '1'..'4' | 'anual'
@@ -43,8 +47,21 @@ export default function MapaTurma() {
 
   const rotuloPeriodo = periodo === 'anual' ? 'Média anual' : periodo === 'todos' ? 'Todos os bimestres' : `${periodo}º bimestre`;
 
+  async function exportarExcel() {
+    const t = mapa.dados?.turma;
+    setGerando(true);
+    try {
+      const wb = await novaPlanilha();
+      xlsxMapa(wb, mapa.dados, periodo, { ano, rotuloPeriodo, autor: perfil?.nome });
+      await baixarPlanilha(wb, `Boletim da turma - ${rotuloTurma(t.serie, t.nome, t.turmas_na_serie)} - ${rotuloPeriodo} - ${ano}`);
+      registrarExportacao('boletim_turma', 'xlsx', { turma_id: t.id, periodo });
+    } catch (e) { console.error(e); toast.erro('Não foi possível gerar a planilha: ' + e.message); }
+    setGerando(false);
+  }
+
   function exportarPdf() {
     const t = mapa.dados?.turma;
+    registrarExportacao('boletim_turma', 'pdf', { turma_id: t?.id, periodo });
     const titulo = document.title;
     document.title = `Mapa da turma - ${t ? rotuloTurma(t.serie, t.nome, t.turmas_na_serie) : ''} - ${rotuloPeriodo} - ${ano}`;
     window.print();
@@ -58,7 +75,12 @@ export default function MapaTurma() {
           <h1>Mapa da turma</h1>
           <p className="pag-sub">Média final de cada matéria por aluno</p>
         </div>
-        {mapa.dados && <button className="btn btn-primario" onClick={exportarPdf}><FileDown size={16} style={{ verticalAlign: '-3px' }} /> Exportar PDF</button>}
+        {mapa.dados && (
+          <div className="botoes-exportar">
+            <button className="btn btn-primario" onClick={exportarPdf}><FileDown size={16} style={{ verticalAlign: '-3px' }} /> Exportar PDF</button>
+            <button className="btn btn-primario btn-excel" onClick={exportarExcel} disabled={gerando}><FileSpreadsheet size={16} style={{ verticalAlign: '-3px' }} /> {gerando ? 'Gerando…' : 'Exportar Excel'}</button>
+          </div>
+        )}
       </div>
 
       <div className="filtros nao-imprimir">
@@ -87,7 +109,7 @@ export default function MapaTurma() {
   );
 }
 
-function TabelaMapa({ mapa, rotuloPeriodo, ano }) {
+export function TabelaMapa({ mapa, rotuloPeriodo, ano }) {
   const { alunos = [], materias = [], valores = [], turma } = mapa;
   const val = useMemo(() => {
     const m = {};
@@ -149,7 +171,7 @@ function TabelaMapa({ mapa, rotuloPeriodo, ano }) {
 
 // Todos os bimestres: para cada matéria 1º, 2º, 3º, 4º e Anual; no fim, a média geral do aluno em cada período
 const PER = ['1º', '2º', '3º', '4º', 'An.'];
-function TabelaTodos({ mapa, rotuloPeriodo, ano }) {
+export function TabelaTodos({ mapa, rotuloPeriodo, ano }) {
   const { alunos = [], materias = [], valores = [], turma } = mapa;
   const val = useMemo(() => {
     const m = {};
