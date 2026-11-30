@@ -69,7 +69,7 @@ function Cabecalho({ d, aba, diarioId, sujo }) {
   return (
     <div className="dia-cab">
       <div>
-        <a className="dia-voltar" href="#/">← Meus diários</a>
+        <a className="dia-voltar" href={`#/turma/${diarioId}`}>← Voltar à turma</a>
         <h1>{d.materia} <span className="sub">· {d.serie}{nomeTurma(d)} · {d.ano}</span></h1>
         <div className="dia-meta">
           {d.area} · Professor(es): {d.professores?.length ? d.professores.join(', ') : '—'} ·
