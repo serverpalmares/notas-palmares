@@ -866,3 +866,90 @@ a.opcao-turma:hover { box-shadow: var(--shadow-hover); transform: translateY(-2p
 .vc-filtros select { flex: 0 0 auto; }
 @media print { .grade.mapa { width: 100% !important; } }
 .vc-filtros select { max-width: 170px; }
+
+/* ============================================================
+   Lote 2 (30/11/2026) — aluno (boletim + cadastro), mapa "todos", matriz fixa, aviso de saída
+   ============================================================ */
+.saida-botoes { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
+
+/* Matriz curricular: cabeçalho e coluna da matéria fixos na rolagem */
+.adm .matriz-wrap { overflow: auto; max-height: calc(100vh - 230px); border: 1px solid var(--borda); border-radius: var(--radius); background: var(--branco); }
+.adm .matriz-wrap .tabela.matriz thead th { position: sticky; top: 0; z-index: 2; background: #f8f9f8; box-shadow: inset 0 -1px 0 var(--borda); }
+.adm .matriz-wrap .tabela.matriz td:first-child { position: sticky; left: 0; z-index: 1; background: var(--branco); }
+.adm .matriz-wrap .tabela.matriz thead th:first-child { left: 0; z-index: 3; }
+.adm .matriz-wrap .tabela.matriz tr.grupo td { position: static; }
+
+/* Página do aluno */
+.link-voltar { display: inline-flex; align-items: center; gap: 4px; background: none; border: 0; padding: 0; cursor: pointer; }
+.aluno-cab { display: flex; align-items: center; gap: 18px; margin-bottom: 16px; flex-wrap: wrap; }
+.aluno-cab-info { flex: 1; min-width: 240px; }
+.impressao-escola { display: none; }
+.foto-aluno { border-radius: 10px; object-fit: cover; background: #e8ebe9; display: block; flex-shrink: 0; }
+.foto-aluno.vazia { display: flex; align-items: center; justify-content: center; color: var(--verde-escuro); font-weight: 700; background: var(--amarelo); }
+.abas-aluno { display: flex; gap: 2px; border-bottom: 1px solid var(--borda); margin-bottom: 16px; }
+.abas-aluno a { padding: 8px 16px; border-radius: 6px 6px 0 0; color: var(--texto-claro); border: 1px solid transparent; border-bottom: 0; font-size: 0.85rem; }
+.abas-aluno a:hover { text-decoration: none; color: var(--texto); }
+.abas-aluno a.ativa { background: var(--branco); color: var(--verde-escuro); border-color: var(--borda); font-weight: 600; margin-bottom: -1px; }
+.check { display: inline-flex; align-items: center; gap: 6px; font-size: 0.82rem; cursor: pointer; }
+
+.tabela-boletim td.c, .tabela-boletim th.c { text-align: center; }
+.tabela-boletim td.nota { font-variant-numeric: tabular-nums; font-weight: 600; white-space: nowrap; }
+.tabela-boletim td.nota.abaixo { color: #c4471f; }
+.tabela-boletim .final { background: #f3f8f6; }
+.tabela-boletim tfoot td { border-top: 2px solid var(--borda); background: #f8f9f8; }
+.tabela-boletim.det tr.linha-materia td { background: #f3f8f6; border-top: 2px solid #dfe7e3; }
+.tabela-boletim tr.linha-det td { font-size: 0.78rem; color: var(--texto-claro); padding-top: 3px; padding-bottom: 3px; }
+.tabela-boletim td.det-rot { padding-left: 28px; }
+.tabela-boletim .nao-aplicado { color: #a9b3af; }
+.tabela-boletim .parcial, .parcial { font-size: 0.65rem; font-weight: 400; color: var(--texto-claro); }
+.origem { display: inline-block; font-size: 0.6rem; font-weight: 700; border-radius: 4px; padding: 0 4px; margin-left: 2px; vertical-align: middle; line-height: 1.5; }
+.origem.o-rec { background: var(--laranja-claro); color: #5a2a00; }
+.origem.o-conselho { background: var(--azul-claro); color: var(--azul-escuro); }
+.origem.o-bonus { background: var(--amarelo); color: var(--verde-escuro); }
+
+/* Cadastro */
+.cadastro { display: flex; flex-direction: column; gap: 14px; max-width: 980px; }
+.cad-bloco { background: var(--branco); border-radius: var(--radius); box-shadow: var(--shadow); padding: 16px 20px; }
+.cad-bloco h3 { font-size: 0.95rem; color: var(--verde-escuro); margin-bottom: 10px; }
+.cad-aluno { display: flex; gap: 20px; align-items: flex-start; flex-wrap: wrap; }
+.cad-foto { display: flex; flex-direction: column; align-items: center; gap: 8px; }
+.cad-foto-acoes { display: flex; gap: 6px; }
+.cad-foto-acoes label.btn { cursor: pointer; }
+.cad-grade { display: flex; flex-wrap: wrap; gap: 10px 12px; flex: 1; }
+.campo { display: flex; flex-direction: column; gap: 3px; flex: 1 1 180px; min-width: 150px; }
+.campo.largo { flex: 2 1 320px; }
+.campo.curto { flex: 0 1 110px; min-width: 90px; }
+.campo > span:first-child { font-size: 0.7rem; color: var(--texto-claro); text-transform: uppercase; letter-spacing: .03em; }
+.campo input, .campo select { padding: 6px 9px; font-size: 0.85rem; }
+.campo input:disabled, .campo select:disabled { background: #f6f7f6; color: var(--texto); }
+.cep-linha { display: flex; gap: 4px; }
+.cep-linha input { min-width: 0; flex: 1; }
+.cad-sub { font-size: 0.75rem; font-weight: 600; color: var(--texto-claro); margin: 14px 0 6px; display: flex; gap: 12px; align-items: center; }
+.cad-checks { display: flex; gap: 20px; flex-wrap: wrap; margin-top: 12px; padding-top: 10px; border-top: 1px solid #eef1ef; }
+.check.destaque { font-weight: 600; color: var(--verde-escuro); }
+.cad-rodape { position: sticky; bottom: 0; display: flex; justify-content: flex-end; align-items: center; gap: 10px; background: rgba(242,242,242,0.95); padding: 10px 0; }
+.dia-pendentes { font-size: 0.78rem; color: #a35c00; font-weight: 600; }
+
+/* Mapa: todos os bimestres */
+.grade.mapa.todos th.grupo-mat { font-size: 0.7rem; text-align: center; background: #eef5f2; border-left: 2px solid #cfdcd6; white-space: normal; min-width: 150px; }
+.grade.mapa.todos th.grupo-mat.geral { background: var(--amarelo); }
+.grade.mapa.todos th.sub { font-size: 0.65rem; text-align: center; padding: 3px 2px; min-width: 32px; color: var(--texto-claro); }
+.grade.mapa.todos th.sub:nth-child(5n+1) { border-left: 2px solid #cfdcd6; }
+.grade.mapa.todos td.nota { font-size: 0.75rem; padding: 3px 4px; }
+.grade.mapa.todos td.sub-anual, .grade.mapa.todos th.sub-anual { background: #f3f8f6; font-weight: 700; }
+.grade.mapa td.col-geral { background: #fbfff2; font-weight: 700; }
+.grade.mapa td.col-aluno a { color: var(--texto); }
+.grade.mapa td.col-aluno a:hover { color: var(--verde-escuro); }
+
+@media print {
+  .impressao-escola { display: block; font-size: 9pt; color: #016552; font-weight: 600; }
+  body.imprimindo-boletim .aluno-pag .voltar { display: none; }
+  .tabela-boletim { font-size: 9pt; }
+  .tabela-boletim th, .tabela-boletim td { padding: 3px 6px !important; }
+  .tabela-wrap { box-shadow: none !important; overflow: visible !important; }
+  .tabela-boletim td.nota.abaixo, .origem, .tabela-boletim .final { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .grade.mapa.todos { font-size: 6.5pt; }
+  .grade.mapa.todos th.grupo-mat { min-width: 0; }
+  .grade.mapa.todos th.sub, .grade.mapa.todos td.nota { min-width: 0; padding: 1px 2px !important; font-size: 6.5pt; }
+}
+.check input[type=checkbox], .check input[type=radio] { min-width: 0 !important; width: auto; padding: 0; }
