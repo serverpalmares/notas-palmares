@@ -1,10 +1,14 @@
-import { useCallback, useEffect, useState } from 'react';
-import { supabase, rpc, tabela } from './lib/supabase';
-import { useRota, ir } from './util';
-import { Carregando, useToast } from './ui';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Eye } from 'lucide-react';
+import { supabase, rpc } from './lib/supabase';
+import { useRota } from './util';
+import { Carregando, Modal, useToast } from './ui';
+import { SessaoCtx, NOMES_PERFIL } from './lib/sessao';
 import Inicio from './pages/Inicio';
+import TodosDiarios from './pages/TodosDiarios';
+import Turma from './pages/Turma';
 import Diario from './pages/Diario';
-import Painel from './pages/Painel';
+import Acompanhamento from './pages/Acompanhamento';
 import MapaTurma from './pages/MapaTurma';
 import Admin from './pages/Admin';
 import Secretaria from './pages/Secretaria';
@@ -47,13 +51,7 @@ export default function App() {
   if (!sessao) return <Login />;
   if (!perfil) return <Carregando msg="Carregando perfil..." />;
 
-  return (
-    <AppLogado
-      perfil={perfil}
-      recarregarPerfil={carregarPerfil}
-      sessao={sessao}
-    />
-  );
+  return <AppLogado perfil={perfil} recarregarPerfil={carregarPerfil} />;
 }
 
 // ============================================================
@@ -97,153 +95,132 @@ function Login() {
 // AppLogado — shell com nav horizontal
 // ============================================================
 
-function AppLogado({ perfil, recarregarPerfil, sessao }) {
+function AppLogado({ perfil, recarregarPerfil }) {
   const rota = useRota();
   const [pagina, ...params] = rota;
 
-  // Perfil efetivo (ver_como)
-  const verComo = perfil?.ver_como;
+  // Perfil efetivo: o do "Ver como" (quando ativo) ou o próprio
+  const verComo = perfil?.ver_como || null;
   const pe = verComo ? verComo.perfil : perfil?.perfil;
   const isAdmin = pe === 'administrador';
   const isSecretaria = pe === 'secretaria';
   const isCoord = pe === 'coordenador_serie' || pe === 'coordenador_area';
   const isRealAdmin = perfil?.perfil === 'administrador';
-  const canManage = isAdmin || isSecretaria;
 
-  async function sair() {
-    await supabase.auth.signOut();
+  const sessao = useMemo(() => ({
+    perfil, pe, verComo, somenteLeitura: !!verComo,
+    anoVigente: perfil?.ano_vigente || new Date().getFullYear(),
+    anos: perfil?.anos?.length ? perfil.anos : [perfil?.ano_vigente || new Date().getFullYear()],
+    isAdmin, isSecretaria, isCoord, recarregarPerfil,
+  }), [perfil, pe, verComo, isAdmin, isSecretaria, isCoord, recarregarPerfil]);
+
+  // Secretaria não tem diários: a página inicial dela é a Secretaria
+  const paginaEf = !pagina && isSecretaria ? 'secretaria' : pagina;
+
+  const menu = [
+    !isSecretaria && ['', 'Meus diários'],
+    (isAdmin || isCoord) && ['todos', 'Todos os diários'],
+    (isAdmin || isCoord) && ['acompanhamento', 'Acompanhamento'],
+    (isAdmin || isCoord) && ['mapa', 'Mapa da turma'],
+    (isAdmin || isSecretaria) && ['secretaria', 'Secretaria'],
+    isAdmin && ['admin', 'Administração'],
+  ].filter(Boolean);
+  const ativo = (k) => (paginaEf || '') === k
+    || (k === '' && ['turma', 'diario'].includes(paginaEf))
+    || (k === 'acompanhamento' && paginaEf === 'painel');
+
+  return (
+    <SessaoCtx.Provider value={sessao}>
+      <header className="topo">
+        <span className="topo-logo">Notas Palmares</span>
+        <nav>
+          {menu.map(([k, t]) => <a key={k} href={`#/${k}`} className={ativo(k) ? 'ativo' : ''}>{t}</a>)}
+        </nav>
+        <div className="topo-direita">
+          <span className="topo-ano" title="Ano letivo vigente">{sessao.anoVigente}</span>
+          {isRealAdmin && !verComo && <VerComoBotao recarregarPerfil={recarregarPerfil} />}
+          <span className="topo-nome">{perfil?.nome || perfil?.email}</span>
+          <button className="topo-sair" onClick={() => supabase.auth.signOut()}>Sair</button>
+        </div>
+      </header>
+      {verComo && <FaixaVerComo verComo={verComo} recarregarPerfil={recarregarPerfil} />}
+      <div className="conteudo" key={verComo?.usuario_id || 'eu'}>
+        <Pagina pagina={paginaEf} params={params} perfil={perfil} pe={pe} isAdmin={isAdmin}
+                isSecretaria={isSecretaria} isRealAdmin={isRealAdmin} recarregarPerfil={recarregarPerfil} />
+      </div>
+    </SessaoCtx.Provider>
+  );
+}
+
+// ============================================================
+// "Ver como" — escolhe um usuário e vê o sistema como ele, só leitura
+// ============================================================
+
+function VerComoBotao({ recarregarPerfil }) {
+  const toast = useToast();
+  const [aberto, setAberto] = useState(false);
+  const [lista, setLista] = useState(null);
+  const [busca, setBusca] = useState('');
+  const [filtro, setFiltro] = useState('');
+
+  async function abrir() {
+    setAberto(true);
+    if (!lista) {
+      try { setLista(await rpc('ver_como_opcoes')); } catch (e) { toast.erro(e.message); }
+    }
   }
 
-  function navClass(pag) {
-    return pagina === pag || (!pagina && pag === '') ? 'ativo' : '';
+  async function escolher(u) {
+    try {
+      const r = await rpc('ativar_ver_como', { p_usuario_alvo_id: u.id });
+      if (r?.ok === false) throw new Error(r.erro);
+      setAberto(false);
+      location.hash = '#/';
+      await recarregarPerfil();
+    } catch (e) { toast.erro(e.message); }
   }
+
+  const termo = busca.trim().toLowerCase();
+  const visiveis = (lista || []).filter((u) => (!filtro || u.perfil === filtro)
+    && (!termo || `${u.nome} ${u.email}`.toLowerCase().includes(termo)));
 
   return (
     <>
-      <Topo
-        perfil={perfil}
-        isAdmin={isAdmin}
-        isSecretaria={isSecretaria}
-        isCoord={isCoord}
-        isRealAdmin={isRealAdmin}
-        canManage={canManage}
-        verComo={verComo}
-        recarregarPerfil={recarregarPerfil}
-        sair={sair}
-        navClass={navClass}
-      />
-      <div className="conteudo">
-        <Pagina
-          pagina={pagina}
-          params={params}
-          perfil={perfil}
-          pe={pe}
-          isAdmin={isAdmin}
-          isSecretaria={isSecretaria}
-          canManage={canManage}
-          isRealAdmin={isRealAdmin}
-          recarregarPerfil={recarregarPerfil}
-        />
-      </div>
+      <button className="topo-vercomo" onClick={abrir}>Ver como…</button>
+      <Modal aberto={aberto} fechar={() => setAberto(false)} titulo="Ver o sistema como outro usuário">
+        <p className="ajuda-vc">Você verá exatamente o que a pessoa vê ao entrar (menus, turmas e diários), em <b>somente leitura</b>.</p>
+        <div className="vc-filtros">
+          <input autoFocus placeholder="Buscar nome ou e-mail…" value={busca} onChange={(e) => setBusca(e.target.value)} />
+          <select value={filtro} onChange={(e) => setFiltro(e.target.value)}>
+            <option value="">Todos os perfis</option>
+            {Object.entries(NOMES_PERFIL).map(([k, t]) => <option key={k} value={k}>{t}</option>)}
+          </select>
+        </div>
+        <div className="vc-lista">
+          {!lista && <div className="cinza">Carregando…</div>}
+          {lista && !visiveis.length && <div className="cinza">Ninguém encontrado.</div>}
+          {visiveis.map((u) => (
+            <button key={u.id} className="vc-item" onClick={() => escolher(u)}>
+              <span><b>{u.nome}</b><small>{u.email}</small></span>
+              <span className={`perfil-tag p-${u.perfil}`}>{NOMES_PERFIL[u.perfil] || u.perfil}</span>
+            </button>
+          ))}
+        </div>
+      </Modal>
     </>
   );
 }
 
-// ============================================================
-// Topo — barra horizontal
-// ============================================================
-
-function Topo({ perfil, isAdmin, isSecretaria, isCoord, isRealAdmin, canManage, verComo, recarregarPerfil, sair, navClass }) {
-  return (
-    <header className="topo">
-      <span className="topo-logo">Notas Palmares</span>
-      <nav>
-        <a href="#/" className={navClass('')}>Meus diários</a>
-        {(isAdmin || isCoord) && <a href="#/painel" className={navClass('painel')}>Painel</a>}
-        {(isAdmin || isCoord) && <a href="#/mapa" className={navClass('mapa')}>Mapa da turma</a>}
-        {canManage && <a href="#/secretaria" className={navClass('secretaria')}>Secretaria</a>}
-        {isAdmin && <a href="#/admin" className={navClass('admin')}>Administração</a>}
-        <a href="#/aulas" className={navClass('aulas')}>Diário de classe</a>
-      </nav>
-      <div className="topo-direita">
-        {isRealAdmin && (
-          <VerComo
-            perfil={perfil}
-            verComo={verComo}
-            recarregarPerfil={recarregarPerfil}
-          />
-        )}
-        <span className="topo-nome">{perfil?.nome || perfil?.email}</span>
-        <button className="topo-sair" onClick={sair}>Sair</button>
-      </div>
-    </header>
-  );
-}
-
-// ============================================================
-// VerComo
-// ============================================================
-
-function VerComo({ perfil, verComo, recarregarPerfil }) {
-  const [opcoes, setOpcoes] = useState(null);
+function FaixaVerComo({ verComo, recarregarPerfil }) {
   const toast = useToast();
-
-  async function carregar() {
-    if (opcoes) return;
-    try {
-      const lista = await tabela('usuarios', (q) =>
-        q.select('id, nome, email, perfil').eq('ativo', true).order('nome')
-      );
-      setOpcoes(lista.filter((u) => u.id !== perfil?.id));
-    } catch (e) {
-      toast.erro('Erro: ' + e.message);
-    }
+  async function sair() {
+    try { await rpc('desativar_ver_como'); location.hash = '#/'; await recarregarPerfil(); }
+    catch (e) { toast.erro(e.message); }
   }
-
-  async function iniciar(uid) {
-    if (!uid) return;
-    try {
-      await rpc('ativar_ver_como', { p_usuario_alvo_id: uid });
-      await recarregarPerfil();
-      toast.ok('Ver como ativado');
-    } catch (e) {
-      toast.erro('Erro: ' + e.message);
-    }
-  }
-
-  async function parar() {
-    try {
-      await rpc('desativar_ver_como');
-      await recarregarPerfil();
-      toast.ok('Voltou ao perfil normal');
-    } catch (e) {
-      toast.erro('Erro: ' + e.message);
-    }
-  }
-
-  if (verComo) {
-    return (
-      <div className="ver-como-ativo">
-        <span>Vendo como: {verComo.nome}</span>
-        <button onClick={parar}>&times;</button>
-      </div>
-    );
-  }
-
   return (
-    <div className="ver-como">
-      <select
-        defaultValue=""
-        onFocus={carregar}
-        onChange={(e) => iniciar(e.target.value)}
-      >
-        <option value="">Ver como...</option>
-        {opcoes?.map((u) => (
-          <option key={u.id} value={u.id}>
-            {u.nome} ({u.perfil})
-          </option>
-        ))}
-      </select>
+    <div className="faixa-vercomo">
+      <span><Eye size={16} style={{ verticalAlign: '-3px' }} /> Vendo como <b>{verComo.nome}</b> ({NOMES_PERFIL[verComo.perfil] || verComo.perfil}) — <b>somente leitura</b>: nada pode ser alterado neste modo.</span>
+      <button onClick={sair}>Sair do “Ver como”</button>
     </div>
   );
 }
@@ -254,12 +231,17 @@ function VerComo({ perfil, verComo, recarregarPerfil }) {
 
 function Pagina({ pagina, params, ...rest }) {
   switch (pagina) {
+    case 'turma':
+      return <Turma diarioId={params[0]} />;
     case 'diario':
       return <Diario diarioId={params[0]} bimestreInicial={params[1]} {...rest} />;
+    case 'todos':
+      return <TodosDiarios />;
+    case 'acompanhamento':
     case 'painel':
-      return <Painel {...rest} />;
+      return <Acompanhamento />;
     case 'mapa':
-      return <MapaTurma {...rest} />;
+      return <MapaTurma />;
     case 'admin':
       return <Admin params={params} {...rest} />;
     case 'secretaria':
@@ -267,6 +249,6 @@ function Pagina({ pagina, params, ...rest }) {
     case 'aulas':
       return <DiarioClasse diarioId={params[0]} {...rest} />;
     default:
-      return <Inicio {...rest} />;
+      return <Inicio />;
   }
 }
