@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { rpc, tabela, gravar } from '../lib/supabase';
 import { useDados, useToast, Carregando, Erro } from '../ui';
 import { ir, dataHoraBR, pct } from '../util';
+import { useSessao } from '../lib/sessao';
 
 // ============================================================
 // Administração — mesmo layout e funções da v0.1, sobre o banco v0.2
@@ -388,10 +389,12 @@ function Pesos() {
 /* ------------------------------ Ano letivo ------------------------------ */
 function AnoLetivo() {
   const toast = useToast();
-  const atual = new Date().getFullYear();
-  const [de, setDe] = useState(atual);
-  const [para, setPara] = useState(atual + 1);
+  const { anoVigente, anos, recarregarPerfil } = useSessao();
+  const [de, setDe] = useState(anoVigente);
+  const [para, setPara] = useState(anoVigente + 1);
   const [copiando, setCopiando] = useState(false);
+  const [novoVigente, setNovoVigente] = useState(anoVigente);
+  const [salvandoVig, setSalvandoVig] = useState(false);
   const copiar = async () => {
     if (de === para) { toast.erro('Os anos de origem e destino precisam ser diferentes.'); return; }
     if (!window.confirm(`Criar as turmas e diários de ${para} copiando a estrutura de ${de}? (não copia notas nem atribuições)`)) return;
@@ -399,19 +402,45 @@ function AnoLetivo() {
     try {
       const r = await rpcOk('admin_copiar_estrutura', { p_ano_origem: de, p_ano_destino: para });
       toast.ok(`${r.turmas_copiadas} turmas e ${r.diarios_copiados} diários criados para ${para}.`);
+      await recarregarPerfil();
     } catch (e) { toast.erro(e.message); }
     setCopiando(false);
   };
+  const definirVigente = async () => {
+    if (novoVigente === anoVigente) return;
+    if (!window.confirm(`Tornar ${novoVigente} o ano letivo vigente? Todas as telas (Meus diários, Acompanhamento, Mapa…) passam a abrir em ${novoVigente} para todos os usuários.`)) return;
+    setSalvandoVig(true);
+    try {
+      await rpcOk('definir_ano_vigente', { p_ano: novoVigente });
+      toast.ok(`Ano letivo vigente: ${novoVigente}`);
+      await recarregarPerfil();
+    } catch (e) { toast.erro(e.message); }
+    setSalvandoVig(false);
+  };
   return (
-    <div className="cartao-form">
-      <h3>Preparar novo ano letivo</h3>
-      <p className="ajuda">Copia séries/turmas, matérias e pesos de um ano para o outro. Depois, cadastre as atribuições dos professores e mude o ano letivo na planilha de alunos.</p>
-      <div className="form linha">
-        <label>De<input type="number" value={de} onChange={(e) => setDe(Number(e.target.value))} /></label>
-        <label>Para<input type="number" value={para} onChange={(e) => setPara(Number(e.target.value))} /></label>
-        <button className="btn primario" onClick={copiar} disabled={copiando}>{copiando ? 'Copiando…' : 'Copiar estrutura'}</button>
+    <>
+      <div className="cartao-form">
+        <h3>Ano letivo vigente</h3>
+        <p className="ajuda">É o ano em que todas as telas abrem para todos os usuários (hoje: <b>{anoVigente}</b>). Troque somente na virada do ano, depois de preparar as turmas e atribuições do ano novo.</p>
+        <div className="form linha">
+          <label>Ano<select value={novoVigente} onChange={(e) => setNovoVigente(Number(e.target.value))}>
+            {anos.map((a) => <option key={a} value={a}>{a}</option>)}
+          </select></label>
+          <button className="btn primario" onClick={definirVigente} disabled={salvandoVig || novoVigente === anoVigente}>
+            {salvandoVig ? 'Salvando…' : 'Tornar vigente'}
+          </button>
+        </div>
       </div>
-    </div>
+      <div className="cartao-form">
+        <h3>Preparar novo ano letivo</h3>
+        <p className="ajuda">Copia séries/turmas, matérias e pesos de um ano para o outro. Depois, cadastre as atribuições dos professores.</p>
+        <div className="form linha">
+          <label>De<input type="number" value={de} onChange={(e) => setDe(Number(e.target.value))} /></label>
+          <label>Para<input type="number" value={para} onChange={(e) => setPara(Number(e.target.value))} /></label>
+          <button className="btn primario" onClick={copiar} disabled={copiando}>{copiando ? 'Copiando…' : 'Copiar estrutura'}</button>
+        </div>
+      </div>
+    </>
   );
 }
 
