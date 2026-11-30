@@ -20,6 +20,13 @@ function getSnapshot() {
 
 function subscribe(cb) {
   const handler = () => {
+    // Alterações não salvas: segura a navegação e pergunta o que fazer
+    if (guarda.sujo && location.hash !== _lastHash) {
+      const destino = location.hash || '#/';
+      history.replaceState(null, '', _lastHash || '#/');
+      pedirSaida(destino);
+      return;
+    }
     _lastHash = location.hash;
     _cached = parseHash();
     cb();
@@ -30,6 +37,28 @@ function subscribe(cb) {
 
 export function useRota() {
   return useSyncExternalStore(subscribe, getSnapshot);
+}
+
+// ---------- Guarda de saída (alterações não salvas) ----------
+// Uma tela com edições pendentes chama definirGuarda(true, salvar). Qualquer mudança de rota
+// (menu, links, botão Voltar) fica retida e o App mostra: Salvar e sair / Sair sem salvar / Continuar.
+export const guarda = { sujo: false, salvar: null, destino: null, ouvintes: new Set() };
+
+export function definirGuarda(sujo, salvar) {
+  guarda.sujo = !!sujo;
+  guarda.salvar = sujo ? salvar : null;
+}
+
+function pedirSaida(destino) {
+  guarda.destino = destino;
+  guarda.ouvintes.forEach((f) => f(destino));
+}
+
+export function sairSemGuarda(destino) {
+  guarda.sujo = false;
+  guarda.salvar = null;
+  guarda.destino = null;
+  location.hash = destino;
 }
 
 export function ir(...partes) {
