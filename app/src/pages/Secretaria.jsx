@@ -2,13 +2,14 @@ import { useMemo, useState } from 'react';
 import { rpc, tabela, gravar } from '../lib/supabase';
 import { useDados, useToast, Carregando, Erro } from '../ui';
 import { Atribuicoes } from './Admin';
+import { Horarios, Calendario } from './SecretariaAulas';
 
 // ============================================================
 // Secretaria — mesmo layout da Administração (v0.1)
 // Rotas: #/secretaria/alunos · turmas · matriz · atribuicoes[/email]
 // ============================================================
 
-const SECOES = [['alunos', 'Alunos'], ['turmas', 'Turmas'], ['matriz', 'Matriz curricular'], ['atribuicoes', 'Atribuições']];
+const SECOES = [['alunos', 'Alunos'], ['turmas', 'Turmas'], ['matriz', 'Matriz curricular'], ['atribuicoes', 'Atribuições'], ['horarios', 'Horários'], ['calendario', 'Calendário']];
 const SITUACOES = [['ativo', 'Ativo'], ['transferido', 'Transferido'], ['desistente', 'Desistente'], ['trancado', 'Trancado']];
 
 async function rpcOk(nome, args) {
@@ -45,6 +46,8 @@ export default function Secretaria({ params = [] }) {
       {secao === 'turmas' && <Turmas />}
       {secao === 'matriz' && <Matriz />}
       {secao === 'atribuicoes' && <Atribuicoes emailUrl={decodeURIComponent(params[1] || '')} coordenacao={false} rota="secretaria" />}
+      {secao === 'horarios' && <Horarios />}
+      {secao === 'calendario' && <Calendario />}
     </div>
   );
 }
