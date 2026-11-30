@@ -110,6 +110,7 @@ const LINHAS_DET = [
   ['conselho', 'Conselho'],
   ['acrescimo', 'Arredondamento'],
   ['bonus', 'Bônus'],
+  ['faltas', 'Faltas'],
 ];
 
 function Boletim({ dados }) {
@@ -119,6 +120,7 @@ function Boletim({ dados }) {
   const bim = (m, b) => (m.bimestres || []).find((x) => x.bimestre === b) || {};
   const geral = [1, 2, 3, 4].map((b) => media4(materias.map((m) => bim(m, b).final)));
   const geralAnual = media4(materias.map((m) => m.anual));
+  const faltasDe = (m) => (m.bimestres || []).reduce((s, x) => s + (Number(x.faltas) || 0), 0);
 
   if (!materias.length) return <div className="vazio">Nenhuma matéria disponível para você neste boletim.</div>;
 
@@ -140,18 +142,19 @@ function Boletim({ dados }) {
     if ((campo === 'acrescimo' || campo === 'bonus') && comConselho) {
       return analise ? <s className="nao-aplicado" title="Não aplicado: há nota do conselho">{num(v)}</s> : '';
     }
+    if (campo === 'faltas') return x.aulas ? `${v} de ${x.aulas}` : '';
     return campo === 'acrescimo' || campo === 'bonus' ? num(v) : media(v);
   };
 
   return (
     <div className="boletim">
       <div className="filtros nao-imprimir">
-        <label className="check"><input type="checkbox" checked={detalhado} onChange={(e) => setDetalhado(e.target.checked)} /> Mostrar composição (prova, contínuas, recuperação, conselho, arredondamento e bônus)</label>
+        <label className="check"><input type="checkbox" checked={detalhado} onChange={(e) => setDetalhado(e.target.checked)} /> Mostrar composição (prova, contínuas, recuperação, conselho, arredondamento, bônus e faltas)</label>
       </div>
       <div className="tabela-wrap">
         <table className={`tabela tabela-boletim ${detalhado ? 'det' : ''}`}>
           <thead>
-            <tr><th>Matéria</th><th className="c">1º bim</th><th className="c">2º bim</th><th className="c">3º bim</th><th className="c">4º bim</th><th className="c final">Média anual</th></tr>
+            <tr><th>Matéria</th><th className="c">1º bim</th><th className="c">2º bim</th><th className="c">3º bim</th><th className="c">4º bim</th><th className="c final">Média anual</th><th className="c">Faltas</th></tr>
           </thead>
           <tbody>
             {materias.map((m) => [
@@ -164,12 +167,13 @@ function Boletim({ dados }) {
                 <td className={`c nota final ${abaixo(m.anual) ? 'abaixo' : ''}`}>
                   {media(m.anual)}{m.bimestres_com_nota > 0 && m.bimestres_com_nota < 4 && <small className="parcial"> parcial</small>}
                 </td>
+                <td className="c cinza">{faltasDe(m) || ''}</td>
               </tr>,
               ...(detalhado ? LINHAS_DET.map(([campo, rot]) => (
                 <tr key={`${m.diario_id}-${campo}`} className="linha-det">
                   <td className="det-rot">{rot}</td>
                   {[1, 2, 3, 4].map((b) => <td key={b} className="c">{celulaDet(m, b, campo)}</td>)}
-                  <td />
+                  <td /><td />
                 </tr>
               )) : []),
             ])}
@@ -179,6 +183,7 @@ function Boletim({ dados }) {
               <td><b>Média geral</b> <span className="cinza pequeno">(média das matérias)</span></td>
               {geral.map((v, i) => <td key={i} className={`c nota ${abaixo(v) ? 'abaixo' : ''}`}>{media(v)}</td>)}
               <td className={`c nota final ${abaixo(geralAnual) ? 'abaixo' : ''}`}>{media(geralAnual)}</td>
+              <td className="c cinza">{materias.reduce((s, m) => s + faltasDe(m), 0) || ''}</td>
             </tr>
           </tfoot>
         </table>
