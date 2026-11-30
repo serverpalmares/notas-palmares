@@ -28,10 +28,10 @@ export default function Turma({ diarioId }) {
       href: `#/diario/${id}/1`, Icone: ClipboardList },
     { titulo: 'Boletim da turma', desc: 'Médias do 1º ao 4º bimestre e média anual de cada aluno nesta matéria. Clique no nome para ver o boletim do aluno.',
       href: `#/diario/${id}/anual`, Icone: FileText },
-    { titulo: 'Lançamento de faltas', desc: 'Chamada de cada aula, a partir do horário e do calendário letivo cadastrados pela Secretaria.',
-      emBreve: true, Icone: CalendarCheck },
-    { titulo: 'Plano de aula', desc: 'Conteúdo previsto e ministrado em cada aula do horário.',
-      emBreve: true, Icone: BookOpen },
+    { titulo: 'Lançamento de faltas', desc: 'Chamada (presente/falta) de cada aula do horário e frequência dos alunos.',
+      href: `#/aulas/${id}/chamada`, Icone: CalendarCheck },
+    { titulo: 'Plano de aula', desc: 'Conteúdo previsto, conteúdo dado e tarefa de casa de cada aula.',
+      href: `#/aulas/${id}/plano`, Icone: BookOpen },
   ];
 
   return (
