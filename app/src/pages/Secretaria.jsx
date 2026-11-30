@@ -141,7 +141,7 @@ function Alunos() {
           {lista.map((x) => (
             <tr key={x.id} className={x.situacao === 'ativo' ? '' : 'inativo'}>
               <td className="num">{x.numero ?? ''}</td>
-              <td>{x.alunos?.nome}</td>
+              <td><a href={`#/aluno/${x.id}`} title="Abrir boletim e cadastro">{x.alunos?.nome}</a></td>
               <td><small>{x.alunos?.ra || ''}</small></td>
               <td>
                 {x.situacao === 'ativo' ? (
@@ -332,7 +332,7 @@ function Matriz() {
         <small className="cinza">{grade.dados.filter((x) => x.ativa).length} combinações série × matéria em {ano}{ocupado ? ' · salvando…' : ''}</small>
       </div>
       <p className="ajuda">Marque em quais séries cada matéria entra em {ano}. Os diários das turmas abertas são criados ou retirados na hora (diário que já tem avaliações não é apagado). Anos anteriores não mudam.</p>
-      <div style={{ overflowX: 'auto' }}>
+      <div className="matriz-wrap">
         <table className="tabela matriz">
           <thead>
             <tr><th>Matéria</th>{series.map((s) => <th key={s.id} className="num" title={s.nome}>{curta(s)}</th>)}<th className="num">Ativa</th></tr>
