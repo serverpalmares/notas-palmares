@@ -13,7 +13,7 @@ import MapaTurma from './pages/MapaTurma';
 import Aluno from './pages/Aluno';
 import Admin from './pages/Admin';
 import Secretaria from './pages/Secretaria';
-import DiarioClasse from './pages/DiarioClasse';
+import Aulas from './pages/Aulas';
 
 // ============================================================
 // App
@@ -127,7 +127,7 @@ function AppLogado({ perfil, recarregarPerfil }) {
     isAdmin && ['admin', 'Administração'],
   ].filter(Boolean);
   const ativo = (k) => (paginaEf || '') === k
-    || (k === '' && ['turma', 'diario'].includes(paginaEf))
+    || (k === '' && ['turma', 'diario', 'aulas'].includes(paginaEf))
     || (k === 'acompanhamento' && paginaEf === 'painel');
 
   return (
@@ -296,7 +296,7 @@ function Pagina({ pagina, params, ...rest }) {
     case 'secretaria':
       return <Secretaria params={params} {...rest} />;
     case 'aulas':
-      return <DiarioClasse diarioId={params[0]} {...rest} />;
+      return <Aulas diarioId={params[0]} modo={params[1]} bim={params[2]} />;
     default:
       return <Inicio />;
   }
