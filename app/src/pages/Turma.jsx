@@ -1,4 +1,4 @@
-import { ClipboardList, CalendarCheck, BookOpen } from 'lucide-react';
+import { ClipboardList, CalendarCheck, BookOpen, FileText } from 'lucide-react';
 import { rpc } from '../lib/supabase';
 import { useDados, Carregando, Erro } from '../ui';
 import { useSessao, rotuloTurma } from '../lib/sessao';
@@ -26,6 +26,8 @@ export default function Turma({ diarioId }) {
   const opcoes = [
     { titulo: 'Lançamento de notas', desc: 'Pacotes B/C/R, avaliações, notas e médias de cada bimestre.',
       href: `#/diario/${id}/1`, Icone: ClipboardList },
+    { titulo: 'Boletim da turma', desc: 'Médias do 1º ao 4º bimestre e média anual de cada aluno nesta matéria. Clique no nome para ver o boletim do aluno.',
+      href: `#/diario/${id}/anual`, Icone: FileText },
     { titulo: 'Lançamento de faltas', desc: 'Chamada de cada aula, a partir do horário e do calendário letivo cadastrados pela Secretaria.',
       emBreve: true, Icone: CalendarCheck },
     { titulo: 'Plano de aula', desc: 'Conteúdo previsto e ministrado em cada aula do horário.',
