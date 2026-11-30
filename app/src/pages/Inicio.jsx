@@ -1,76 +1,67 @@
-import { useState } from 'react';
 import { rpc } from '../lib/supabase';
-import { useDados } from '../ui';
-import { ir, nomeTurma } from '../util';
+import { useDados, Carregando, Erro } from '../ui';
+import { useSessao, rotuloTurma } from '../lib/sessao';
+
+// ============================================================
+// Meus diários — só as turmas/matérias atribuídas a mim, no ano vigente
+// ============================================================
 
 export default function Inicio() {
-  const { dados: diarios, erro, carregando } = useDados(() => rpc('listar_diarios'));
-  const [busca, setBusca] = useState('');
+  const { anoVigente, isAdmin, isCoord, verComo } = useSessao();
+  const { dados, erro, carregando } = useDados(
+    () => rpc('listar_diarios', { p_ano_letivo: anoVigente, p_escopo: 'meus' }), [anoVigente]);
 
-  if (carregando) return <div className="carregando"><div className="spinner" /><span>Carregando diários...</span></div>;
-  if (erro) return <div className="erro-box">{erro}</div>;
-  if (!diarios?.length) return <div className="vazio">Nenhum diário atribuído.</div>;
+  if (carregando && !dados) return <Carregando msg="Carregando seus diários..." />;
+  if (erro) return <Erro msg={erro} />;
 
-  const filtrados = diarios.filter((d) => {
-    const txt = `${d.materia} ${d.serie} ${d.turma} ${d.area || ''}`.toLowerCase();
-    return txt.includes(busca.toLowerCase());
+  const diarios = dados || [];
+
+  // Agrupar por turma
+  const grupos = [];
+  const porTurma = {};
+  diarios.forEach((d) => {
+    if (!porTurma[d.turma_id]) {
+      porTurma[d.turma_id] = { titulo: rotuloTurma(d.serie, d.turma, d.turmas_na_serie), diarios: [] };
+      grupos.push(porTurma[d.turma_id]);
+    }
+    porTurma[d.turma_id].diarios.push(d);
   });
-
-  // Agrupar por turma (serie_ordem + turma)
-  const grupos = {};
-  filtrados.forEach((d) => {
-    const chave = `${d.serie_ordem || 0}|${d.turma}`;
-    if (!grupos[chave]) grupos[chave] = { serie: d.serie, turma: d.turma, diarios: [] };
-    grupos[chave].diarios.push(d);
-  });
-
-  const chaves = Object.keys(grupos).sort();
 
   return (
-    <>
-      <div className="cartoes-titulo">
-        <h2>Meus Diários <small style={{ fontWeight: 400, fontSize: '0.8rem', color: 'var(--texto-claro)' }}>({diarios.length})</small></h2>
-        <div className="busca-box">
-          <input
-            type="text"
-            placeholder="Buscar..."
-            value={busca}
-            onChange={(e) => setBusca(e.target.value)}
-          />
+    <div className="pag">
+      <div className="pag-cab">
+        <div>
+          <h1>Meus diários</h1>
+          <p className="pag-sub">
+            {verComo ? `Diários de ${verComo.nome}` : 'Suas turmas e matérias'} · Ano letivo {anoVigente}
+            {diarios.length > 0 && ` · ${diarios.length} ${diarios.length === 1 ? 'diário' : 'diários'}`}
+          </p>
         </div>
+        {(isAdmin || isCoord) && <a className="btn btn-secundario" href="#/todos">Ver todos os diários →</a>}
       </div>
 
-      {chaves.map((chave) => {
-        const g = grupos[chave];
-        const label = g.serie + (g.turma ? ' — Turma ' + g.turma : '');
-        return (
-          <div key={chave} className="grupo-turma">
-            <h3>{label}</h3>
-            <div className="cartoes">
+      {!diarios.length && (
+        <div className="vazio">
+          Nenhum diário atribuído {verComo ? 'a esta pessoa' : 'a você'} em {anoVigente}.
+          <br /><small>As atribuições (professor × turma × matéria) são feitas pela Secretaria.</small>
+        </div>
+      )}
+
+      <div className="turmas-grade">
+        {grupos.map((g) => (
+          <section key={g.titulo} className="turma-bloco">
+            <h3>{g.titulo}</h3>
+            <div className="turma-materias">
               {g.diarios.map((d) => (
-                <div
-                  key={d.id}
-                  className="cartao"
-                  onClick={() => ir('diario', d.id, 1)}
-                >
-                  {d.area && <div className="cartao-area">{d.area}</div>}
-                  <div className="cartao-materia">{d.materia}</div>
-                  <div className="cartao-info">
-                    {d.professor || ''}
-                    {d.peso_bimestral != null && (
-                      <span style={{ marginLeft: '0.5rem', opacity: 0.6 }}>
-                        {d.peso_bimestral > 0
-                          ? `${Math.round(d.peso_bimestral * 100)}/${Math.round(d.peso_continuas * 100)}`
-                          : '100% cont.'}
-                      </span>
-                    )}
-                  </div>
-                </div>
+                <a key={d.id} className="materia-item" href={`#/turma/${d.id}`}>
+                  <span className="materia-nome">{d.materia}</span>
+                  <span className="materia-area">{d.area}</span>
+                </a>
               ))}
             </div>
-          </div>
-        );
-      })}
-    </>
+          </section>
+        ))}
+      </div>
+    </div>
   );
 }

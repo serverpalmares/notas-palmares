@@ -1,0 +1,66 @@
+import { ClipboardList, CalendarCheck, BookOpen } from 'lucide-react';
+import { rpc } from '../lib/supabase';
+import { useDados, Carregando, Erro } from '../ui';
+import { useSessao, rotuloTurma } from '../lib/sessao';
+
+// ============================================================
+// Turma (diário) — ponto de entrada com as 3 opções:
+// Lançamento de notas · Lançamento de faltas · Plano de aula
+// Rota: #/turma/<diarioId>
+// ============================================================
+
+export default function Turma({ diarioId }) {
+  const id = Number(diarioId);
+  const { somenteLeitura } = useSessao();
+  const { dados, erro, carregando } = useDados(async () => {
+    const r = await rpc('diario_carregar', { p_diario_id: id, p_bimestre: 1 });
+    if (r?.ok === false) throw new Error(r.erro);
+    return r;
+  }, [id]);
+
+  if (!id) return <div className="vazio">Diário não informado.</div>;
+  if (carregando && !dados) return <Carregando msg="Carregando turma..." />;
+  if (erro) return <Erro msg={erro} />;
+
+  const d = dados.diario;
+  const opcoes = [
+    { titulo: 'Lançamento de notas', desc: 'Pacotes B/C/R, avaliações, notas e médias de cada bimestre.',
+      href: `#/diario/${id}/1`, Icone: ClipboardList },
+    { titulo: 'Lançamento de faltas', desc: 'Chamada de cada aula, a partir do horário e do calendário letivo cadastrados pela Secretaria.',
+      emBreve: true, Icone: CalendarCheck },
+    { titulo: 'Plano de aula', desc: 'Conteúdo previsto e ministrado em cada aula do horário.',
+      emBreve: true, Icone: BookOpen },
+  ];
+
+  return (
+    <div className="pag">
+      <a className="voltar" href="#/">← Meus diários</a>
+      <div className="pag-cab">
+        <div>
+          <h1>{d.materia}</h1>
+          <p className="pag-sub">
+            {rotuloTurma(d.serie, d.turma, d.turmas_na_serie)} · {d.area} · {d.ano}
+            {' · '}Professor(es): {d.professores?.length ? d.professores.join(', ') : '—'}
+          </p>
+        </div>
+        {somenteLeitura && <span className="selo-leitura">Somente leitura</span>}
+      </div>
+
+      <div className="opcoes-turma">
+        {opcoes.map((o) => o.emBreve ? (
+          <div key={o.titulo} className="opcao-turma desabilitada" title="Em construção">
+            <span className="opcao-icone"><o.Icone size={26} /></span>
+            <span className="opcao-titulo">{o.titulo} <span className="selo-breve">em breve</span></span>
+            <span className="opcao-desc">{o.desc}</span>
+          </div>
+        ) : (
+          <a key={o.titulo} className="opcao-turma" href={o.href}>
+            <span className="opcao-icone"><o.Icone size={26} /></span>
+            <span className="opcao-titulo">{o.titulo}</span>
+            <span className="opcao-desc">{o.desc}</span>
+          </a>
+        ))}
+      </div>
+    </div>
+  );
+}
