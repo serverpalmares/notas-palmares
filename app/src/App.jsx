@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Eye } from 'lucide-react';
 import { supabase, rpc } from './lib/supabase';
-import { useRota } from './util';
+import { useRota, guarda, sairSemGuarda } from './util';
 import { Carregando, Modal, useToast } from './ui';
 import { SessaoCtx, NOMES_PERFIL } from './lib/sessao';
 import Inicio from './pages/Inicio';
@@ -10,6 +10,7 @@ import Turma from './pages/Turma';
 import Diario from './pages/Diario';
 import Acompanhamento from './pages/Acompanhamento';
 import MapaTurma from './pages/MapaTurma';
+import Aluno from './pages/Aluno';
 import Admin from './pages/Admin';
 import Secretaria from './pages/Secretaria';
 import DiarioClasse from './pages/DiarioClasse';
@@ -144,6 +145,7 @@ function AppLogado({ perfil, recarregarPerfil }) {
         </div>
       </header>
       {verComo && <FaixaVerComo verComo={verComo} recarregarPerfil={recarregarPerfil} />}
+      <ModalSaida />
       <div className="conteudo" key={verComo?.usuario_id || 'eu'}>
         <Pagina pagina={paginaEf} params={params} perfil={perfil} pe={pe} isAdmin={isAdmin}
                 isSecretaria={isSecretaria} isRealAdmin={isRealAdmin} recarregarPerfil={recarregarPerfil} />
@@ -226,6 +228,51 @@ function FaixaVerComo({ verComo, recarregarPerfil }) {
 }
 
 // ============================================================
+// Aviso ao sair com alterações não salvas
+// ============================================================
+
+function ModalSaida() {
+  const toast = useToast();
+  const [destino, setDestino] = useState(null);
+  const [salvando, setSalvando] = useState(false);
+  useEffect(() => {
+    const f = (d) => setDestino(d);
+    guarda.ouvintes.add(f);
+    return () => guarda.ouvintes.delete(f);
+  }, []);
+  if (!destino) return null;
+
+  const fechar = () => setDestino(null);
+  async function salvarESair() {
+    if (!guarda.salvar) { sairSemGuarda(destino); setDestino(null); return; }
+    setSalvando(true);
+    try {
+      await guarda.salvar();
+      await new Promise((r) => setTimeout(r, 80));
+      if (guarda.sujo) {
+        toast.erro('Nem tudo foi salvo. Confira as células destacadas antes de sair.');
+        setDestino(null);
+      } else {
+        sairSemGuarda(destino);
+        setDestino(null);
+      }
+    } catch (e) { toast.erro(e.message); }
+    setSalvando(false);
+  }
+
+  return (
+    <Modal aberto fechar={fechar} titulo="Há alterações não salvas">
+      <p style={{ marginBottom: 16 }}>Você fez alterações que ainda não foram salvas. O que deseja fazer?</p>
+      <div className="saida-botoes">
+        <button className="btn btn-primario" onClick={salvarESair} disabled={salvando}>{salvando ? 'Salvando…' : 'Salvar e sair'}</button>
+        <button className="btn btn-perigo" onClick={() => { sairSemGuarda(destino); setDestino(null); }} disabled={salvando}>Sair sem salvar</button>
+        <button className="btn btn-secundario" onClick={fechar} disabled={salvando}>Continuar editando</button>
+      </div>
+    </Modal>
+  );
+}
+
+// ============================================================
 // Roteador
 // ============================================================
 
@@ -237,6 +284,8 @@ function Pagina({ pagina, params, ...rest }) {
       return <Diario diarioId={params[0]} bimestreInicial={params[1]} {...rest} />;
     case 'todos':
       return <TodosDiarios />;
+    case 'aluno':
+      return <Aluno matriculaId={params[0]} aba={params[1]} />;
     case 'acompanhamento':
     case 'painel':
       return <Acompanhamento />;
