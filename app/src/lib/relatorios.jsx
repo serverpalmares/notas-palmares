@@ -405,8 +405,8 @@ export function xlsxBoletimAluno(wb, dados, { autor }) {
   const turma = rotuloTurma(a.serie, a.turma, a.turmas_na_serie);
   const bim = (m, b) => (m.bimestres || []).find((x) => x.bimestre === b) || {};
   const faltas = (m) => (m.bimestres || []).reduce((s, x) => s + (Number(x.faltas) || 0), 0);
-  const linhas = materias.map((m) => ({ materia: m.materia, area: m.area, b1: bim(m, 1).final, b2: bim(m, 2).final, b3: bim(m, 3).final, b4: bim(m, 4).final, anual: m.anual, faltas: faltas(m) || null }));
-  linhas.push({ materia: 'Média geral', area: '(média das matérias)', b1: mediaDe(linhas.map((l) => l.b1)), b2: mediaDe(linhas.map((l) => l.b2)), b3: mediaDe(linhas.map((l) => l.b3)), b4: mediaDe(linhas.map((l) => l.b4)), anual: mediaDe(linhas.map((l) => l.anual)), faltas: linhas.reduce((s, l) => s + (l.faltas || 0), 0) || null, _geral: true });
+  const linhas = materias.map((m) => ({ materia: m.materia, area: m.area, b1: bim(m, 1).final, b2: bim(m, 2).final, b3: bim(m, 3).final, b4: bim(m, 4).final, anual: m.anual, r1: bim(m, 1).recuperacao, r2: bim(m, 2).recuperacao, r3: bim(m, 3).recuperacao, r4: bim(m, 4).recuperacao, recf: m.rec_final, consf: m.conselho_final, resultado: m.resultado_final, faltas: faltas(m) || null }));
+  linhas.push({ materia: 'Média geral', area: '(média das matérias)', b1: mediaDe(linhas.map((l) => l.b1)), b2: mediaDe(linhas.map((l) => l.b2)), b3: mediaDe(linhas.map((l) => l.b3)), b4: mediaDe(linhas.map((l) => l.b4)), anual: mediaDe(linhas.map((l) => l.anual)), resultado: mediaDe(linhas.map((l) => l.resultado)), faltas: linhas.reduce((s, l) => s + (l.faltas || 0), 0) || null, _geral: true });
   const ws = abaTabela(wb, 'Boletim', [
     { titulo: 'Matéria', chave: 'materia', largura: 36, negrito: true },
     { titulo: 'Área', chave: 'area', largura: 22 },
@@ -414,7 +414,11 @@ export function xlsxBoletimAluno(wb, dados, { autor }) {
     { titulo: '2º bim', chave: 'b2', largura: 9, tipo: 'nota' },
     { titulo: '3º bim', chave: 'b3', largura: 9, tipo: 'nota' },
     { titulo: '4º bim', chave: 'b4', largura: 9, tipo: 'nota' },
-    { titulo: 'Média anual', chave: 'anual', largura: 11, tipo: 'nota', fundo: 'FFF3F8F6' },
+    { titulo: 'Média anual', chave: 'anual', largura: 11, tipo: 'nota' },
+    { titulo: 'Rec. final', chave: 'recf', largura: 10, tipo: 'nota' },
+    { titulo: 'Conselho final', chave: 'consf', largura: 10, tipo: 'nota' },
+    { titulo: 'Resultado final', chave: 'resultado', largura: 11, tipo: 'nota', fundo: 'FFF3F8F6' },
+    ...[1, 2, 3, 4].map((b) => ({ titulo: `Rec. ${b}º bim`, chave: `r${b}`, largura: 9, tipo: 'nota' })),
     { titulo: 'Faltas', chave: 'faltas', largura: 8, tipo: 'num' },
   ], linhas, { titulo: `Colégio Palmares · Boletim ${a.ano} · ${a.nome}`, subtitulo: `${turma} · Nº ${a.numero ?? '—'}${a.situacao !== 'ativo' ? ' · ' + (SITUACAO[a.situacao] || a.situacao) : ''} · ${rodape(autor)}`, destacar: (l) => (l._geral ? 'FFE6FFBF' : null) });
   ws.autoFilter = undefined;
