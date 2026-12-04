@@ -166,6 +166,7 @@ function Boletim({ dados }) {
   const bim = (m, b) => (m.bimestres || []).find((x) => x.bimestre === b) || {};
   const geral = [1, 2, 3, 4].map((b) => media4(materias.map((m) => bim(m, b).final)));
   const geralAnual = media4(materias.map((m) => m.anual));
+  const geralFinal = media4(materias.map((m) => m.resultado_final));
   const faltasDe = (m) => (m.bimestres || []).reduce((s, x) => s + (Number(x.faltas) || 0), 0);
 
   if (!materias.length) return <div className="vazio">Nenhuma matéria disponível para você neste boletim.</div>;
@@ -200,7 +201,7 @@ function Boletim({ dados }) {
       <div className="tabela-wrap">
         <table className={`tabela tabela-boletim ${detalhado ? 'det' : ''}`}>
           <thead>
-            <tr><th>Matéria</th><th className="c">1º bim</th><th className="c">2º bim</th><th className="c">3º bim</th><th className="c">4º bim</th><th className="c final">Média anual</th><th className="c">Faltas</th></tr>
+            <tr><th>Matéria</th><th className="c">1º bim</th><th className="c">2º bim</th><th className="c">3º bim</th><th className="c">4º bim</th><th className="c">Média anual</th><th className="c">Rec. final</th><th className="c">Cons. final</th><th className="c final">Resultado final</th><th className="c">Faltas</th></tr>
           </thead>
           <tbody>
             {materias.map((m) => [
@@ -208,18 +209,26 @@ function Boletim({ dados }) {
                 <td><b>{m.materia}</b><span className="cinza pequeno"> · {m.area}</span></td>
                 {[1, 2, 3, 4].map((b) => {
                   const x = bim(m, b);
-                  return <td key={b} className={`c nota ${abaixo(x.final) ? 'abaixo' : ''}`}>{media(x.final)} {selo(x)}</td>;
+                  return (
+                    <td key={b} className={`c nota ${abaixo(x.final) ? 'abaixo' : ''}`}>
+                      {media(x.final)} {selo(x)}
+                      {x.recuperacao !== null && x.recuperacao !== undefined && <small className="nota-rec">Rec. {media(x.recuperacao)}</small>}
+                    </td>
+                  );
                 })}
-                <td className={`c nota final ${abaixo(m.anual) ? 'abaixo' : ''}`}>
+                <td className={`c nota ${abaixo(m.anual) ? 'abaixo' : ''}`}>
                   {media(m.anual)}{m.bimestres_com_nota > 0 && m.bimestres_com_nota < 4 && <small className="parcial"> parcial</small>}
                 </td>
+                <td className="c">{media(m.rec_final)}</td>
+                <td className="c">{media(m.conselho_final)}</td>
+                <td className={`c nota final ${abaixo(m.resultado_final) ? 'abaixo' : ''}`}>{media(m.resultado_final)}</td>
                 <td className="c cinza">{faltasDe(m) || ''}</td>
               </tr>,
               ...(detalhado ? LINHAS_DET.map(([campo, rot]) => (
                 <tr key={`${m.diario_id}-${campo}`} className="linha-det">
                   <td className="det-rot">{rot}</td>
                   {[1, 2, 3, 4].map((b) => <td key={b} className="c">{celulaDet(m, b, campo)}</td>)}
-                  <td /><td />
+                  <td /><td /><td /><td /><td />
                 </tr>
               )) : []),
             ])}
@@ -228,7 +237,9 @@ function Boletim({ dados }) {
             <tr>
               <td><b>Média geral</b> <span className="cinza pequeno">(média das matérias)</span></td>
               {geral.map((v, i) => <td key={i} className={`c nota ${abaixo(v) ? 'abaixo' : ''}`}>{media(v)}</td>)}
-              <td className={`c nota final ${abaixo(geralAnual) ? 'abaixo' : ''}`}>{media(geralAnual)}</td>
+              <td className={`c nota ${abaixo(geralAnual) ? 'abaixo' : ''}`}>{media(geralAnual)}</td>
+              <td /><td />
+              <td className={`c nota final ${abaixo(geralFinal) ? 'abaixo' : ''}`}>{media(geralFinal)}</td>
               <td className="c cinza">{materias.reduce((s, m) => s + faltasDe(m), 0) || ''}</td>
             </tr>
           </tfoot>
@@ -236,7 +247,7 @@ function Boletim({ dados }) {
       </div>
       <p className="ajuda-rodape">
         <span className="origem o-rec">R</span> recuperação aplicada · <span className="origem o-conselho">C</span> nota do conselho (vira a média final do bimestre) ·{' '}
-        <span className="origem o-bonus">+</span> com bônus. Média anual = média simples dos bimestres com nota. Médias abaixo de 50 em destaque.
+        <span className="origem o-bonus">+</span> com bônus. “Rec.” = nota original da recuperação. Média anual = média simples dos bimestres com nota; o resultado final considera a recuperação final e o conselho final. Médias abaixo de 50 em destaque.
         {analise && detalhado && ' Valores riscados: registrados, mas não aplicados porque há nota do conselho.'}
       </p>
     </div>

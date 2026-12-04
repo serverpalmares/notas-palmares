@@ -164,7 +164,7 @@ export function TabelaMapa({ mapa, rotuloPeriodo, ano }) {
           </tbody>
         </table>
       </div>
-      <p className="ajuda-rodape">Médias abaixo de 50 em destaque. Célula vazia = sem nota lançada.</p>
+      <p className="ajuda-rodape">Médias abaixo de 50 em destaque. Célula vazia = sem nota lançada. No “Anual”, a nota já considera a recuperação final e o conselho final.</p>
     </div>
   );
 }
@@ -218,7 +218,7 @@ export function TabelaTodos({ mapa, rotuloPeriodo, ano }) {
           </tbody>
         </table>
       </div>
-      <p className="ajuda-rodape">Para cada matéria: média final do 1º ao 4º bimestre e a média anual (An.). Média geral = média das matérias com nota. Clique no nome para abrir o boletim do aluno.</p>
+      <p className="ajuda-rodape">Para cada matéria: média final do 1º ao 4º bimestre e o resultado do ano (An.), já com recuperação final e conselho final. Média geral = média das matérias com nota. Clique no nome para abrir o boletim do aluno.</p>
     </div>
   );
 }

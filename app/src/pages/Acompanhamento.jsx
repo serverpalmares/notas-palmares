@@ -27,26 +27,36 @@ function statusDe(d, prazoPassou) {
   return d.avaliacoes === 0 || pct === 0 ? 'nao' : 'andamento';
 }
 
+const SEM_FILTRO = { serie: '', area: '', status: '', professor: '', entrega: '' };
+const entregue = (d) => d.entrega?.acao === 'entregue';
+
 export default function Acompanhamento() {
   const { anoVigente, anos } = useSessao();
   const [ano, setAno] = useState(anoVigente);
   const [bim, setBim] = useState(1);
-  const [f, setF] = useState({ serie: '', area: '', status: '' });
+  const [f, setF] = useState(SEM_FILTRO);
 
   const { dados, erro, carregando } = useDados(async () => {
     const r = await rpc('acompanhamento', { p_ano_letivo: ano, p_bimestre: bim });
     if (r?.ok === false) throw new Error(r.erro);
+    const e = await rpc('entregas_bimestre', { p_ano_letivo: ano, p_bimestre: bim });
+    r.entregas = Object.fromEntries((e || []).map((x) => [x.diario_id, x]));
     return r;
   }, [ano, bim]);
 
   const prazo = dados?.periodo?.prazo;
   const prazoPassou = !!prazo && prazo < hoje();
 
-  const linhas = useMemo(() => (dados?.diarios || []).map((d) => ({ ...d, st: statusDe(d, prazoPassou) })), [dados, prazoPassou]);
+  const linhas = useMemo(() => (dados?.diarios || []).map((d) => ({ ...d, st: statusDe(d, prazoPassou), entrega: dados.entregas[d.id] })), [dados, prazoPassou]);
   const series = useMemo(() => [...new Map(linhas.map((d) => [d.serie_id, d.serie])).entries()], [linhas]);
   const areas = useMemo(() => [...new Map(linhas.map((d) => [d.area_id, d.area])).entries()], [linhas]);
 
-  const filtradas = linhas.filter((d) => (!f.serie || String(d.serie_id) === f.serie)
+  const professores = useMemo(() => [...new Set(linhas.flatMap((d) => d.professores || []))].sort((a, b) => a.localeCompare(b)), [linhas]);
+  const entregues = linhas.filter(entregue).length;
+
+  const filtradas = linhas.filter((d) => (!f.professor || d.professores?.includes(f.professor))
+    && (!f.entrega || (f.entrega === 'sim') === entregue(d))
+    && (!f.serie || String(d.serie_id) === f.serie)
     && (!f.area || String(d.area_id) === f.area)
     && (!f.status || (f.status === 'pacotes' ? !d.pacotes_ok : d.st === f.status)));
 
@@ -85,6 +95,8 @@ export default function Acompanhamento() {
       {dados && (
         <>
           <div className="kpis">
+            <Kpi rotulo="Entregues" valor={entregues} sub={`de ${linhas.length} diários`} onClick={() => setF({ ...f, entrega: 'sim' })} />
+            <Kpi rotulo="Falta entregar" valor={linhas.length - entregues} onClick={() => setF({ ...f, entrega: 'nao' })} />
             <Kpi rotulo="Notas lançadas" valor={totEsp ? Math.round((totLanc / totEsp) * 100) + '%' : '—'} sub={`${totLanc} de ${totEsp}`} />
             <Kpi rotulo="Completos" valor={conta('completo')} sub={`de ${linhas.length} diários`} onClick={() => setF({ ...f, status: 'completo' })} />
             <Kpi rotulo="Em andamento" valor={conta('andamento')} onClick={() => setF({ ...f, status: 'andamento' })} />
@@ -95,6 +107,15 @@ export default function Acompanhamento() {
           </div>
 
           <div className="filtros">
+            <select value={f.entrega} onChange={(e) => setF({ ...f, entrega: e.target.value })}>
+              <option value="">Entregues e não entregues</option>
+              <option value="nao">Falta entregar</option>
+              <option value="sim">Entregues</option>
+            </select>
+            <select value={f.professor} onChange={(e) => setF({ ...f, professor: e.target.value })}>
+              <option value="">Todos os professores</option>
+              {professores.map((p) => <option key={p} value={p}>{p}</option>)}
+            </select>
             <select value={f.serie} onChange={(e) => setF({ ...f, serie: e.target.value })}>
               <option value="">Todas as séries</option>
               {series.map(([id, n]) => <option key={id} value={id}>{n}</option>)}
@@ -108,13 +129,13 @@ export default function Acompanhamento() {
               {Object.entries(STATUS).map(([k, s]) => <option key={k} value={k}>{s.t}</option>)}
               <option value="pacotes">Pacotes incompletos</option>
             </select>
-            {(f.serie || f.area || f.status) && <button className="link" onClick={() => setF({ serie: '', area: '', status: '' })}>Limpar filtros</button>}
+            {Object.values(f).some(Boolean) && <button className="link" onClick={() => setF(SEM_FILTRO)}>Limpar filtros</button>}
           </div>
 
           <div className="tabela-wrap">
             <table className="tabela">
               <thead>
-                <tr><th>Série / turma</th><th>Matéria</th><th>Professor(es)</th><th>Pacotes</th><th style={{ width: 200 }}>Lançado</th><th>Chamadas</th><th>Última alteração</th><th>Situação</th></tr>
+                <tr><th>Série / turma</th><th>Matéria</th><th>Professor(es)</th><th>Pacotes</th><th style={{ width: 200 }}>Lançado</th><th>Chamadas</th><th>Última alteração</th><th>Situação</th><th>Entrega</th></tr>
               </thead>
               <tbody>
                 {filtradas.map((d) => {
@@ -132,10 +153,14 @@ export default function Acompanhamento() {
                       <td className="pequeno">{d.aulas_previstas ? <span className={d.chamadas < d.aulas_previstas ? 'texto-alerta' : 'cinza'} title="Chamadas feitas / aulas até hoje">{Math.min(d.chamadas, d.aulas_previstas)}/{d.aulas_previstas}</span> : <span className="cinza">—</span>}</td>
                       <td className="cinza pequeno">{dataHora(d.ultima)}</td>
                       <td><span className={`status ${STATUS[d.st].c}`}>{STATUS[d.st].t}</span></td>
+                      <td className="pequeno">
+                        {entregue(d) ? <><span className="status s-ok">Entregue</span><div className="cinza">{dataHora(d.entrega.em)}</div>{d.entrega.pendencias > 0 && <div className="texto-alerta">com {d.entrega.pendencias} pendência(s)</div>}</>
+                          : <span className={`status ${d.entrega ? 's-atr' : 's-nao'}`}>{d.entrega ? 'Devolvido' : 'Não entregue'}</span>}
+                      </td>
                     </tr>
                   );
                 })}
-                {!filtradas.length && <tr><td colSpan={8} className="vazio-linha">Nenhum diário com esses filtros.</td></tr>}
+                {!filtradas.length && <tr><td colSpan={9} className="vazio-linha">Nenhum diário com esses filtros.</td></tr>}
               </tbody>
             </table>
           </div>

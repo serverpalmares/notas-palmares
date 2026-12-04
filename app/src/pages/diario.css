@@ -139,3 +139,8 @@
 .dia-historico { width: 100%; border-collapse: collapse; font-size: 12px; }
 .dia-historico th, .dia-historico td { text-align: left; padding: 5px 6px; border-bottom: 1px solid #e3e8e5; }
 .dia-historico td.extra { color: var(--texto-claro); }
+
+.dia-grade.anual input.rec-final { width: 64px; text-align: center; }
+.dia-pendencias { max-height: 40vh; overflow: auto; }
+
+.dia-grade.anual input.rec-final { width: 56px; min-height: 0; height: 24px; padding: 0 4px; font-size: inherit; border-radius: 4px; }

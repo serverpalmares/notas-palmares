@@ -102,7 +102,12 @@ function Bimestre({ diarioId, bimestre }) {
 
   const carregar = useCallback(async () => {
     try {
-      const d = await chamar('diario_carregar', { p_diario_id: diarioId, p_bimestre: bimestre });
+      const [d, s] = await Promise.all([
+        chamar('diario_carregar', { p_diario_id: diarioId, p_bimestre: bimestre }),
+        chamar('diario_situacao', { p_diario_id: diarioId, p_bimestre: bimestre }),
+      ]);
+      d.situacao = s;
+      d.permissoes.conselho = s.pode_conselho;
       setDados(d); setErro(null);
       return d;
     } catch (e) { setErro(e.message); return null; }
@@ -222,6 +227,8 @@ function Bimestre({ diarioId, bimestre }) {
     <>
       <Cabecalho d={d} aba={String(bimestre)} diarioId={diarioId} sujo={qtdEdicoes > 0} />
 
+      <FaixaEntrega s={dados.situacao} bimestre={bimestre} />
+
       {!per.aberto && (
         <div className="dia-faixa info">
           <b>{bimestre}º bimestre fechado.</b>{' '}
@@ -236,6 +243,11 @@ function Bimestre({ diarioId, bimestre }) {
         {pode.editar && <button className="btn btn-secundario" onClick={() => setModal({ tipo: 'avaliacao', av: null })}>+ Nova avaliação</button>}
         <button className="btn btn-secundario" onClick={irParaPacotes}>Pacotes e percentuais</button>
         <button className="btn btn-secundario" onClick={() => exportarCsv(dados, est, bimestre)}>Exportar CSV</button>
+        {dados.situacao.pode_entregar && (
+          <button className="btn btn-primario" disabled={qtdEdicoes > 0} title={qtdEdicoes > 0 ? 'Salve as notas antes de entregar' : 'Entregar este bimestre'}
+                  onClick={() => setModal({ tipo: 'entregar' })}>Entregar para a coordenação</button>
+        )}
+        {dados.situacao.pode_devolver && <button className="btn btn-secundario" onClick={() => setModal({ tipo: 'devolver' })}>Devolver ao professor</button>}
         <span className="espaco" />
         {qtdEdicoes > 0 && <span className="dia-pendentes">{qtdEdicoes} alteração(ões) não salva(s)</span>}
         {qtdEdicoes > 0 && (
@@ -271,10 +283,99 @@ function Bimestre({ diarioId, bimestre }) {
         <ModalAjuste dados={dados} est={est} mat={modal.mat} campo={modal.campo}
                      fechar={() => setModal(null)} salvarAjuste={salvarAjuste} />
       )}
+      {modal?.tipo === 'entregar' && (
+        <ModalEntregar diarioId={diarioId} bimestre={bimestre} fechar={() => setModal(null)} aoSalvar={recarregarTudo} />
+      )}
+      {modal?.tipo === 'devolver' && (
+        <ModalDevolver diarioId={diarioId} bimestre={bimestre} fechar={() => setModal(null)} aoSalvar={recarregarTudo} />
+      )}
       {modal?.tipo === 'detalhe' && (
         <ModalDetalhe dados={dados} est={est} mat={modal.mat} diarioId={diarioId} bimestre={bimestre} fechar={() => setModal(null)} />
       )}
     </>
+  );
+}
+
+function FaixaEntrega({ s, bimestre }) {
+  const u = s.ultima;
+  return (
+    <>
+      {s.digitacao_fechada && <div className="dia-faixa alerta">A digitação de notas está <b>fechada</b> para você pela administração.</div>}
+      {s.entregue && (
+        <div className="dia-faixa info">
+          <span><b>{bimestre}º bimestre entregue</b> por {u?.por || '—'} em {dataHora(u?.em)}{u?.pendencias ? ` (com ${u.pendencias} pendência(s))` : ''}.
+          {s.professor && ' Para corrigir notas, peça a devolução à coordenação. O conselho continua liberado enquanto o período estiver aberto.'}</span>
+        </div>
+      )}
+      {!s.entregue && u?.acao === 'devolvida' && (
+        <div className="dia-faixa alerta">Diário <b>devolvido</b> por {u.por || '—'} em {dataHora(u.em)}{u.motivo ? `: “${u.motivo}”` : ''}.</div>
+      )}
+    </>
+  );
+}
+
+function ModalEntregar({ diarioId, bimestre, fechar, aoSalvar }) {
+  const toast = useToast();
+  const [p, setP] = useState(null);
+  const [erro, setErro] = useState(null);
+  const [salvando, setSalvando] = useState(false);
+  useEffect(() => {
+    let vivo = true;
+    chamar('diario_pendencias', { p_diario_id: diarioId, p_bimestre: bimestre })
+      .then((r) => { if (vivo) setP(r); }).catch((e) => { if (vivo) setErro(e.message); });
+    return () => { vivo = false; };
+  }, [diarioId, bimestre]);
+  const tem = p && (p.geral.length > 0 || p.alunos.length > 0);
+  const entregar = async () => {
+    setSalvando(true);
+    try { await chamar('diario_entregar', { p_diario_id: diarioId, p_bimestre: bimestre }); toast.ok('Bimestre entregue para a coordenação.'); fechar(); aoSalvar(); }
+    catch (e) { toast.erro(e.message); setSalvando(false); }
+  };
+  return (
+    <Modal aberto largo fechar={fechar} titulo={`Entregar o ${bimestre}º bimestre`}>
+      {erro ? <div className="erro-box">{erro}</div> : !p ? <Carregando msg="Conferindo o diário..." /> : (
+        <>
+          {tem && (
+            <div className="dia-faixa alerta"><span><b>Atenção:</b> há pendências. Você pode entregar mesmo assim.</span></div>
+          )}
+          {p.geral.map((t) => <p key={t}>• {t}</p>)}
+          {p.alunos.length > 0 && (
+            <div className="dia-pendencias">
+              <table className="dia-historico">
+                <thead><tr><th>Nº</th><th>Estudante</th><th>Falta</th></tr></thead>
+                <tbody>{p.alunos.map((a, i) => <tr key={i}><td>{a.numero ?? ''}</td><td>{a.aluno}</td><td className="extra">{a.oque}</td></tr>)}</tbody>
+              </table>
+            </div>
+          )}
+          {!tem && <p>Nenhuma pendência encontrada.</p>}
+          <p className="ajuda">Depois de entregar, notas, avaliações, pacotes e arredondamento ficam fechados para o professor. O conselho continua liberado enquanto o período estiver aberto.</p>
+        </>
+      )}
+      <div className="dia-modal-rodape">
+        <span className="espaco" />
+        <button className="btn btn-secundario" onClick={fechar}>Voltar</button>
+        <button className="btn btn-primario" disabled={!p || salvando} onClick={entregar}>{tem ? 'Entregar mesmo assim' : 'Entregar'}</button>
+      </div>
+    </Modal>
+  );
+}
+
+function ModalDevolver({ diarioId, bimestre, fechar, aoSalvar }) {
+  const toast = useToast();
+  const [motivo, setMotivo] = useState('');
+  const devolver = async () => {
+    try { await chamar('diario_devolver', { p_diario_id: diarioId, p_bimestre: bimestre, p_motivo: motivo }); toast.ok('Diário devolvido ao professor.'); fechar(); aoSalvar(); }
+    catch (e) { toast.erro(e.message); }
+  };
+  return (
+    <Modal aberto fechar={fechar} titulo={`Devolver o ${bimestre}º bimestre`}>
+      <div className="dia-form"><label>Motivo (opcional, o professor vê)<textarea autoFocus rows={3} value={motivo} onChange={(e) => setMotivo(e.target.value)} /></label></div>
+      <div className="dia-modal-rodape">
+        <span className="espaco" />
+        <button className="btn btn-secundario" onClick={fechar}>Cancelar</button>
+        <button className="btn btn-primario" onClick={devolver}>Devolver</button>
+      </div>
+    </Modal>
   );
 }
 
@@ -363,7 +464,7 @@ function Grade({ dados, est, edicoes, conflitos, editar, pode, sujo, abrirAv, ab
             <th className="res">Contínuas</th>
             <th className="res">Recup.</th>
             <th className="res" title="Arredondamento: acréscimo do professor (0,1 a 0,9)">Arredond.</th>
-            <th className="res" title="Nota do conselho de classe (coordenação) — vira a média final do bimestre">Conselho</th>
+            <th className="res" title="Nota do conselho de classe — vira a média final do bimestre">Conselho</th>
             <th className="res" title="Bônus da coordenação (até 10 pontos), a pedido do professor">Bônus</th>
             {grupos.map(({ b, avs }) => [
               ...(avs.length === 0 ? [<th key={`${b}-vazio`} className={`av vazio-col g-${b}`}><small>sem avaliações</small></th>] : []),
@@ -411,6 +512,7 @@ const Linha = memo(function Linha({ l, al, grupos, extra, notas, ed, conflitos, 
   const atv = ativo(al);
   const [sitCls, sitTxt] = situacaoAluno(al, m);
   const podeCoord = pode.coordenar && atv;
+  const podeCons = pode.conselho && atv;
   const mat = String(al.matricula_id);
   return (
     <tr className={atv ? '' : 'inativo'}>
@@ -434,9 +536,9 @@ const Linha = memo(function Linha({ l, al, grupos, extra, notas, ed, conflitos, 
           </select>
         ) : num(m?.acrescimo)}
       </td>
-      <td className={`res ${podeCoord ? 'clicavel' : ''}`} onClick={() => podeCoord && abrirAjuste(mat, 'conselho')}
+      <td className={`res ${podeCons ? 'clicavel' : ''}`} onClick={() => podeCons && abrirAjuste(mat, 'conselho')}
           title={aj?.conselho ? `${aj.conselho.justificativa || ''}\n${aj.conselho.por || ''} · ${dataHora(aj.conselho.em)}` : undefined}>
-        {m?.conselho != null ? media(m.conselho) : (podeCoord ? <span className="mais">+</span> : '')}
+        {m?.conselho != null ? media(m.conselho) : (podeCons ? <span className="mais">+</span> : '')}
       </td>
       <td className={`res ${podeCoord ? 'clicavel' : ''}`} onClick={() => podeCoord && abrirAjuste(mat, 'bonus')}
           title={aj?.bonus ? `${aj.bonus.justificativa || ''}\n${aj.bonus.por || ''} · ${dataHora(aj.bonus.em)}` : undefined}>
@@ -553,7 +655,7 @@ function PainelPacotes({ dados, est, diarioId, bimestre, podeEditar, aoSalvar })
             <div key={b} className={`pac-card g-${b} ${semPeso ? 'sem-peso' : ''}`}>
               <div className="pac-cab">
                 <b>{BLOCOS[b].nome}</b>
-                <span>{b === 'R' ? 'Vale só se a média < 50 (limite 50)' : `Peso: ${pesoTxt(est.peso[b])}`}</span>
+                <span>{b === 'R' ? 'Para quem ficar abaixo de 50 (limite 50)' : `Peso: ${pesoTxt(est.peso[b])}`}</span>
               </div>
               {semPeso && <div className="pac-aviso">Este diário não usa {BLOCOS[b].nome} (peso 0% nas Diretrizes).</div>}
               <table>
@@ -758,8 +860,8 @@ function ModalDetalhe({ dados, est, mat, diarioId, bimestre, fechar }) {
           {linha('Média calculada', media(m.media_calculada) || '—', '', true)}
           {linha('Recuperação', media(m.nota_recuperacao) || '—',
             m.nota_recuperacao != null
-              ? (recAplicada ? `aplicada: resultado ${media(m.apos_recuperacao)} (máx. entre média e recuperação, limite 50)` : 'não aplicada (só vale se a média < 50 e for maior que ela)')
-              : 'só vale se a média < 50')}
+              ? (recAplicada ? `aplicada: resultado ${media(m.apos_recuperacao)} (máx. entre média e recuperação, limite 50)` : 'não aplicada (só vale se média + arredondamento + bônus ficar abaixo de 50 e ela for maior que a média)')
+              : 'só vale se média + arredondamento + bônus < 50')}
           {linha('Conselho', m.conselho != null ? media(m.conselho) : '—', aj.conselho?.justificativa ? `“${aj.conselho.justificativa}” · ${aj.conselho.por || ''}` : 'substitui o resultado')}
           {linha('Arredondamento (professor)', num(m.acrescimo) || '—', m.conselho != null && m.acrescimo != null ? 'não aplicado: há nota do conselho' : '0,1 a 0,9')}
           {linha('Bônus (coordenação)', num(m.bonus) || '—', m.conselho != null && m.bonus != null ? 'não aplicado: há nota do conselho' : (aj.bonus?.justificativa ? `“${aj.bonus.justificativa}” · ${aj.bonus.por || ''}` : 'até 10 pontos'))}
@@ -809,53 +911,149 @@ function exportarCsv(dados, est, bimestre) {
 }
 
 // ============================================================
-// Média anual
+// Média anual · recuperação final · conselho final
 // ============================================================
 function Anual({ diarioId }) {
+  const toast = useToast();
   const [info, setInfo] = useState(null);
-  const [linhas, setLinhas] = useState(null);
+  const [dados, setDados] = useState(null);
   const [erro, setErro] = useState(null);
-  useEffect(() => {
-    let vivo = true;
-    Promise.all([chamar('diario_carregar', { p_diario_id: diarioId, p_bimestre: 1 }), chamar('diario_anual', { p_diario_id: diarioId })])
-      .then(([i, a]) => { if (vivo) { setInfo(i); setLinhas(a.linhas); } })
-      .catch((e) => { if (vivo) setErro(e.message); });
-    return () => { vivo = false; };
+  const [modal, setModal] = useState(null);
+
+  const carregar = useCallback(async () => {
+    try {
+      const [i, a] = await Promise.all([chamar('diario_carregar', { p_diario_id: diarioId, p_bimestre: 1 }), chamar('diario_anual', { p_diario_id: diarioId })]);
+      setInfo(i); setDados(a); setErro(null);
+    } catch (e) { setErro(e.message); }
   }, [diarioId]);
-  if (erro) return <div className="erro-box">{erro}</div>;
-  if (!info || !linhas) return <Carregando msg="Carregando médias..." />;
+  useEffect(() => { carregar(); }, [carregar]);
+
+  const gravar = async (mat, tipo, valor, justificativa) => {
+    await chamar('diario_salvar_final', { p_diario_id: diarioId, p_matricula_id: mat, p_tipo: tipo, p_valor: valor, p_justificativa: justificativa || null });
+    await carregar();
+  };
+  const salvarRec = async (a, campo) => {
+    const t = campo.value.trim();
+    if (t === num(a.rec_final)) return;
+    const v = t === '' ? null : lerNum(t);
+    if (v !== null && (!Number.isFinite(v) || v < 0 || v > 100)) { toast.erro('Recuperação final: use uma nota de 0 a 100.'); campo.value = num(a.rec_final); return; }
+    try { await gravar(a.matricula_id, 'recuperacao_final', v); toast.ok('Recuperação final salva.'); }
+    catch (e) { toast.erro(e.message); campo.value = num(a.rec_final); }
+  };
+
+  if (erro && !dados) return <div className="erro-box">{erro}</div>;
+  if (!info || !dados) return <Carregando msg="Carregando médias..." />;
+  const pode = dados.permissoes.lancar;
+  const aluno = modal && dados.linhas.find((l) => l.matricula_id === modal);
+
   return (
     <>
       <Cabecalho d={info.diario} aba="anual" diarioId={diarioId} />
-      <div className="dia-faixa leve">Média anual = média simples dos bimestres com nota final. A regra de recuperação final ainda será definida.</div>
+      {!dados.aberto && <div className="dia-faixa info"><b>Notas finais fechadas.</b>&nbsp;Só a coordenação de série pode corrigir.</div>}
+      <div className="dia-faixa leve">
+        Média anual = média simples dos bimestres. Recuperação final (média abaixo de 50): se chegar a 50, vale 50; se não, vale a maior. O conselho final substitui o resultado.
+      </div>
       <div className="dia-grade-wrap">
         <table className="dia-grade anual">
           <thead>
             <tr className="l1">
               <th className="fixa c-num">Nº</th><th className="fixa c-nome">Estudante</th>
               <th className="res">1º bim</th><th className="res">2º bim</th><th className="res">3º bim</th><th className="res">4º bim</th>
-              <th className="res final">Média anual</th><th className="res">Situação</th>
+              <th className="res">Média anual</th><th className="res">Recup. final</th><th className="res">Conselho final</th>
+              <th className="res final">Resultado final</th><th className="res">Situação</th>
             </tr>
           </thead>
           <tbody>
-            {linhas.map((a) => {
+            {dados.linhas.map((a) => {
               const atv = a.situacao === 'ativo';
-              const sit = !atv ? (SITUACAO[a.situacao] || a.situacao) : a.media_anual == null ? 'Em aberto' : Number(a.media_anual) < 50 ? 'Abaixo da média' : 'Na média';
+              const abaixoMedia = a.media_anual != null && Number(a.media_anual) < 50;
+              const sit = !atv ? (SITUACAO[a.situacao] || a.situacao)
+                : a.resultado_final == null ? 'Em aberto'
+                : Number(a.resultado_final) >= 50 ? 'Na média'
+                : a.rec_final == null && a.conselho_final == null && a.bimestres === 4 ? 'Em recuperação final' : 'Abaixo da média';
               return (
                 <tr key={a.matricula_id} className={atv ? '' : 'inativo'}>
                   <td className="fixa c-num">{a.numero ?? ''}</td>
                   <td className="fixa c-nome"><a href={`#/aluno/${a.matricula_id}`} title="Abrir boletim do aluno">{a.nome}</a></td>
                   {[a.b1, a.b2, a.b3, a.b4].map((v, i) => <td key={i} className={`res ${corMedia(v)}`}>{media(v)}</td>)}
-                  <td className={`res final ${corMedia(a.media_anual)}`}>
+                  <td className={`res ${corMedia(a.media_anual)}`}>
                     {media(a.media_anual)}{a.bimestres > 0 && a.bimestres < 4 ? <small className="parcial"> parcial</small> : null}
                   </td>
-                  <td className={`res ${atv ? corMedia(a.media_anual) : ''}`}>{sit}</td>
+                  <td className="res">
+                    {pode && atv && abaixoMedia
+                      ? <input key={`${a.matricula_id}-${a.rec_final}`} className="rec-final" inputMode="decimal" defaultValue={num(a.rec_final)} aria-label={`Recuperação final – ${a.nome}`}
+                               onBlur={(e) => salvarRec(a, e.target)} onKeyDown={(e) => e.key === 'Enter' && e.target.blur()} />
+                      : num(a.rec_final)}
+                  </td>
+                  <td className={`res ${(pode && atv) || a.historico.length ? 'clicavel' : ''}`} onClick={() => ((pode && atv) || a.historico.length) && setModal(a.matricula_id)}>
+                    {a.conselho_final != null ? media(a.conselho_final) : (pode && atv && a.media_anual != null ? <span className="mais">+</span> : '')}
+                  </td>
+                  <td className={`res final ${corMedia(a.resultado_final)}`}>
+                    {media(a.resultado_final)}
+                    {ORIGEM_FINAL[a.origem] && <span className={`origem o-${a.origem}`} title={ORIGEM_FINAL[a.origem][1]}>{ORIGEM_FINAL[a.origem][0]}</span>}
+                  </td>
+                  <td className={`res ${atv ? corMedia(a.resultado_final) : ''}`}>{sit}</td>
                 </tr>
               );
             })}
           </tbody>
         </table>
       </div>
+      <div className="dia-legenda">
+        <span><span className="origem o-recuperacao">R</span> recuperação final aplicada</span>
+        <span><span className="origem o-conselho">C</span> conselho final</span>
+        <span>Recuperação final: digite e tecle Enter</span>
+      </div>
+      {aluno && <ModalFinal aluno={aluno} pode={pode && aluno.situacao === 'ativo'} fechar={() => setModal(null)} gravar={gravar} />}
     </>
+  );
+}
+
+const ORIGEM_FINAL = { recuperacao: ['R', 'Recuperação final aplicada'], conselho: ['C', 'Nota do conselho final'] };
+
+function ModalFinal({ aluno, pode, fechar, gravar }) {
+  const toast = useToast();
+  const [valor, setValor] = useState(num(aluno.conselho_final));
+  const [just, setJust] = useState(aluno.historico.find((h) => h.tipo === 'conselho_final')?.justificativa || '');
+  const [salvando, setSalvando] = useState(false);
+  const enviar = async (v) => {
+    setSalvando(true);
+    try { await gravar(aluno.matricula_id, 'conselho_final', v, just); toast.ok(v === null ? 'Removido (fica no histórico).' : 'Salvo.'); fechar(); }
+    catch (e) { toast.erro(e.message); setSalvando(false); }
+  };
+  const salvar = () => {
+    const v = lerNum(valor);
+    if (String(valor).trim() === '' || !Number.isFinite(v)) { toast.erro('Informe um número.'); return; }
+    if (!just.trim()) { toast.erro('A justificativa é obrigatória.'); return; }
+    enviar(v);
+  };
+  return (
+    <Modal aberto largo fechar={fechar} titulo={`Conselho final – ${aluno.nome}`}>
+      <p className="ajuda">Média anual: <b>{media(aluno.media_anual) || '—'}</b>{aluno.rec_final != null && <> · recuperação final: <b>{media(aluno.rec_final)}</b></>}</p>
+      {pode && (
+        <div className="dia-form">
+          <label>Nota (0 a 100)<input autoFocus inputMode="decimal" value={valor} onChange={(e) => setValor(e.target.value)} /></label>
+          <label>Justificativa (obrigatória)<textarea rows={3} value={just} onChange={(e) => setJust(e.target.value)} placeholder="Ex.: decisão do conselho final, conforme o regimento" /></label>
+        </div>
+      )}
+      {aluno.historico.length > 0 && (
+        <>
+          <h4 className="dia-h4">Histórico das notas finais</h4>
+          <table className="dia-historico">
+            <thead><tr><th>Quando</th><th>Quem</th><th>O quê</th><th>Nota</th><th>Obs.</th></tr></thead>
+            <tbody>{aluno.historico.map((h, i) => (
+              <tr key={i}><td>{dataHora(h.em)}</td><td>{h.por || '—'}</td><td>{h.tipo === 'conselho_final' ? 'Conselho final' : 'Recuperação final'}</td>
+                <td>{h.valor == null ? 'removido' : num(h.valor)}</td><td className="extra">{h.justificativa || ''}</td></tr>
+            ))}</tbody>
+          </table>
+        </>
+      )}
+      <div className="dia-modal-rodape">
+        {pode && aluno.conselho_final != null && <button className="btn btn-perigo" disabled={salvando} onClick={() => enviar(null)}>Remover</button>}
+        <span className="espaco" />
+        <button className="btn btn-secundario" onClick={fechar}>{pode ? 'Cancelar' : 'Fechar'}</button>
+        {pode && <button className="btn btn-primario" disabled={salvando} onClick={salvar}>Salvar</button>}
+      </div>
+    </Modal>
   );
 }

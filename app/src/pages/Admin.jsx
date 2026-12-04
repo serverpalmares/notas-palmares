@@ -11,7 +11,7 @@ import { useSessao } from '../lib/sessao';
 // ============================================================
 
 const SECOES = [
-  ['usuarios', 'Usuários'], ['atribuicoes', 'Atribuições'], ['periodos', 'Bimestres e prazos'],
+  ['usuarios', 'Usuários'], ['atribuicoes', 'Atribuições'], ['periodos', 'Bimestres e prazos'], ['digitacao', 'Digitação'],
   ['pesos', 'Pesos por diário'], ['ano', 'Ano letivo'], ['importacao', 'Importação'], ['auditoria', 'Auditoria'],
 ];
 
@@ -47,6 +47,7 @@ export default function Admin({ params = [], perfil, recarregarPerfil }) {
       {secao === 'usuarios' && <Usuarios perfil={perfil} aoMudarPerfil={recarregarPerfil} />}
       {secao === 'atribuicoes' && <Atribuicoes emailUrl={decodeURIComponent(params[1] || '')} />}
       {secao === 'periodos' && <Periodos />}
+      {secao === 'digitacao' && <Digitacao />}
       {secao === 'pesos' && <Pesos />}
       {secao === 'ano' && <AnoLetivo />}
       {secao === 'importacao' && <Importacao />}
@@ -328,6 +329,54 @@ function Periodos() {
             </tr>
           ))}
           {!p.dados.length && <tr><td colSpan={6} className="vazio">Nenhum bimestre cadastrado.</td></tr>}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+/* ------------------------------ Digitação (abrir / fechar) ------------------------------ */
+function Digitacao() {
+  const toast = useToast();
+  const [busca, setBusca] = useState('');
+  const d = useDados(() => rpcOk('digitacao_painel', {}), []);
+  if (d.carregando && !d.dados) return <Carregando />;
+  if (d.erro) return <Erro msg={d.erro} />;
+  const { geral, professores, ano, final_aberto: finalAberto } = d.dados;
+  const chamar = async (nome, args) => {
+    try { await rpcOk(nome, args); d.recarregar(); } catch (e) { toast.erro(e.message); d.recarregar(); }
+  };
+  const alternarGeral = () => {
+    if (!window.confirm(`${geral ? 'Fechar' : 'Abrir'} a digitação para TODOS os professores? As exceções por professor são apagadas.`)) return;
+    chamar('digitacao_geral', { p_aberta: !geral });
+  };
+  const b = busca.toLowerCase();
+  const lista = professores.filter((p) => !b || `${p.nome} ${p.email}`.toLowerCase().includes(b));
+  return (
+    <div>
+      <div className={`faixa ${geral ? '' : 'alerta'}`}>
+        Digitação de notas para os professores: <b>{geral ? 'ABERTA' : 'FECHADA'}</b>{' '}
+        <button className={`btn ${geral ? 'perigo' : 'primario'}`} onClick={alternarGeral}>{geral ? 'Fechar para todos' : 'Abrir para todos'}</button>
+      </div>
+      <p className="ajuda">Vale para os professores. Coordenação e administração seguem as regras do bimestre. Chamada e plano de aula não são afetados. Um bimestre fechado em “Bimestres e prazos” ou já entregue continua fechado.</p>
+      <p><label className="check"><input type="checkbox" checked={finalAberto} onChange={(e) => chamar('periodo_final_definir', { p_ano_letivo: ano, p_aberto: e.target.checked })} /> Recuperação final e conselho final de {ano} abertos</label></p>
+      <div className="filtros"><input type="search" placeholder="Buscar professor…" value={busca} onChange={(e) => setBusca(e.target.value)} /><small className="cinza">{professores.length} professores com diários em {ano}</small></div>
+      <table className="tabela">
+        <thead><tr><th>Professor</th><th>E-mail</th><th className="num">Diários</th><th>Digitação</th><th></th></tr></thead>
+        <tbody>
+          {lista.map((p) => {
+            const aberta = p.aberta ?? geral;
+            return (
+              <tr key={p.id}>
+                <td>{p.nome}</td><td>{p.email}</td><td className="num">{p.diarios}</td>
+                <td><b className={aberta ? '' : 'texto-alerta'}>{aberta ? 'Aberta' : 'Fechada'}</b>{p.aberta !== null && <small className="cinza"> · exceção</small>}</td>
+                <td className="acoes">
+                  <button className="btn pequeno" onClick={() => chamar('digitacao_de', { p_usuario_id: p.id, p_aberta: !aberta === geral ? null : !aberta })}>{aberta ? 'Fechar' : 'Abrir'}</button>
+                </td>
+              </tr>
+            );
+          })}
+          {!lista.length && <tr><td colSpan={5} className="vazio">Nenhum professor encontrado.</td></tr>}
         </tbody>
       </table>
     </div>
