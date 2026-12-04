@@ -1099,3 +1099,5 @@ tr.inativo td { color: #9aa7a2; }
 .adm .rel-acoes .btn-primario:hover:not(:disabled) { background: #01503f; }
 .adm .rel-acoes .btn-excel { background: var(--azul-escuro); border-color: var(--azul-escuro); }
 .adm .rel-acoes .btn-excel:hover:not(:disabled) { background: #003b72; }
+
+.nota-rec { display: block; font-size: 0.72em; font-weight: 400; color: #555; white-space: nowrap; }
