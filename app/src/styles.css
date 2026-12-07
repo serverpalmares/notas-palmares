@@ -1101,3 +1101,12 @@ tr.inativo td { color: #9aa7a2; }
 .adm .rel-acoes .btn-excel:hover:not(:disabled) { background: #003b72; }
 
 .nota-rec { display: block; font-size: 0.72em; font-weight: 400; color: #555; white-space: nowrap; }
+
+/* Renumerar chamada (07/12/2026) — prévia, confirmação e trava */
+.aviso-erro { background: #ffe7df; color: #8a2a0c; }
+.renumerar .aviso { margin-bottom: 10px; line-height: 1.45; }
+.renumerar-digite { display: block; margin-top: 8px; max-width: 220px; font-weight: 600; letter-spacing: .05em; text-transform: uppercase; }
+.renumerar-lista { max-height: 340px; overflow-y: auto; border: 1px solid var(--borda); border-radius: 6px; }
+.renumerar-lista thead th { position: sticky; top: 0; background: #f8f9f8; }
+.renumerar-lista tr.muda td { background: var(--amarelo); }
+.renumerar .aviso { display: block; }
