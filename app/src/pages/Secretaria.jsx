@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { rpc, tabela, gravar } from '../lib/supabase';
-import { useDados, useToast, Carregando, Erro } from '../ui';
+import { Lock } from 'lucide-react';
+import { useDados, useToast, Carregando, Erro, Modal } from '../ui';
 import { Atribuicoes } from './Admin';
 import { Horarios, Calendario } from './SecretariaAulas';
 import Relatorios from './Relatorios';
@@ -66,6 +67,84 @@ function ordenarTurmas(turmas) {
     .map((t) => ({ ...t, rotulo: nomeTurma(t, Math.max(qtd[t.serie_id] || 0, 1)) + (t.ativa ? '' : ' (fechada)') }));
 }
 
+/* ------------------------------ Renumerar chamada (com prévia, confirmação e trava) ------------------------------ */
+// Liberado para Secretaria/Admin enquanto a turma não tem notas nem chamadas. Depois disso, só o Admin, digitando RENUMERAR.
+function ModalRenumerar({ turma, turmaId, previa, fechar, aoConcluir }) {
+  const toast = useToast();
+  const [texto, setTexto] = useState('');
+  const [aplicando, setAplicando] = useState(false);
+  const p = previa.dados;
+  const mudam = (p?.alunos || []).filter((a) => a.atual !== a.novo);
+  const podeConfirmar = p?.pode && mudam.length > 0 && (!p.exige_digitar || texto.trim().toUpperCase() === 'RENUMERAR');
+
+  async function aplicar() {
+    setAplicando(true);
+    try {
+      const r = await rpcOk('renumerar_turma', { p_turma_id: turmaId, p_confirmacao: p.exige_digitar ? texto.trim() : null });
+      toast.ok(`Números de chamada refeitos (${r.alterados} aluno${r.alterados === 1 ? '' : 's'}).`);
+      aoConcluir();
+    } catch (e) { toast.erro(e.message); }
+    setAplicando(false);
+  }
+
+  return (
+    <Modal aberto fechar={fechar} titulo={`Renumerar chamada — ${turma}`} largo>
+      {previa.carregando && !p && <Carregando />}
+      {previa.erro && <Erro msg={previa.erro} />}
+      {p && (
+        <div className="renumerar">
+          {!p.pode ? (
+            <div className="aviso aviso-erro">
+              <Lock size={14} style={{ verticalAlign: '-2px' }} /> <b>Renumerar está travado.</b> {p.motivo} Mudar os números agora
+              bagunçaria as listas de chamada, diários e boletins já usados. Se for realmente necessário, peça ao Administrador.
+            </div>
+          ) : (
+            <>
+              <div className="aviso aviso-warn">
+                Os números de chamada serão refeitos em <b>ordem alfabética</b> (alunos ativos primeiro). Use só no <b>começo do ano</b>:
+                depois que houver notas e chamadas, a renumeração fica travada. Aluno que entrar no meio do ano recebe o próximo número automaticamente.
+              </div>
+              {p.exige_digitar && (
+                <div className="aviso aviso-erro">
+                  <b>Atenção:</b> {p.motivo} Como Administrador você pode renumerar mesmo assim, mas os números mudarão em todas as listas,
+                  diários e boletins. Para confirmar, digite <b>RENUMERAR</b>:
+                  <input className="renumerar-digite" value={texto} onChange={(e) => setTexto(e.target.value)} placeholder="RENUMERAR" autoFocus />
+                </div>
+              )}
+            </>
+          )}
+          {mudam.length === 0
+            ? <p className="cinza" style={{ margin: '10px 0' }}>Os números já estão em ordem alfabética — nada a mudar.</p>
+            : (
+              <div className="renumerar-lista">
+                <table className="tabela">
+                  <thead><tr><th>Aluno</th><th className="num">Nº atual</th><th className="num">Nº novo</th></tr></thead>
+                  <tbody>
+                    {p.alunos.map((a) => (
+                      <tr key={a.matricula_id} className={a.atual !== a.novo ? 'muda' : 'cinza'}>
+                        <td>{a.nome}{a.situacao !== 'ativo' && <small className="cinza"> · {a.situacao}</small>}</td>
+                        <td className="num">{a.atual ?? '—'}</td>
+                        <td className="num"><b>{a.novo}</b></td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          <div className="saida-botoes" style={{ marginTop: 12 }}>
+            <button className="btn" onClick={fechar} disabled={aplicando}>{p.pode ? 'Cancelar' : 'Fechar'}</button>
+            {p.pode && (
+              <button className="btn primario" onClick={aplicar} disabled={!podeConfirmar || aplicando}>
+                {aplicando ? 'Renumerando…' : `Renumerar ${mudam.length} aluno${mudam.length === 1 ? '' : 's'}`}
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+    </Modal>
+  );
+}
+
 /* ------------------------------ Alunos ------------------------------ */
 function Alunos() {
   const toast = useToast();
@@ -76,6 +155,9 @@ function Alunos() {
   const [busca, setBusca] = useState('');
   const [novo, setNovo] = useState({ nome: '', ra: '', turma: '' });
   const [salvando, setSalvando] = useState(false);
+  const [renumerarAberto, setRenumerarAberto] = useState(false);
+  const previa = useDados(() => (filtroTurma ? rpcOk('renumerar_previa', { p_turma_id: Number(filtroTurma) }) : Promise.resolve(null)), [filtroTurma]);
+  const travado = !!previa.dados?.movimento;
 
   const turmasQ = useTurmas(ano);
   const turmas = useMemo(() => ordenarTurmas(turmasQ.dados || []), [turmasQ.dados]);
@@ -117,7 +199,6 @@ function Alunos() {
     if (!window.confirm(`Excluir ${x.alunos?.nome} do sistema? Isso não pode ser desfeito.`)) return;
     acao(() => rpcOk('excluir_aluno', { p_aluno_id: x.aluno_id }), 'Aluno excluído.');
   };
-  const renumerar = () => acao(() => rpcOk('renumerar_turma', { p_turma_id: Number(filtroTurma) }), 'Números de chamada refeitos em ordem alfabética.');
 
   return (
     <div>
@@ -137,9 +218,18 @@ function Alunos() {
           {turmas.map((t) => <option key={t.id} value={t.id}>{t.rotulo}</option>)}
         </select>
         <input type="search" placeholder="Buscar nome ou RA…" value={busca} onChange={(e) => setBusca(e.target.value)} />
-        {filtroTurma && <button className="btn pequeno" onClick={renumerar}>Renumerar chamada</button>}
+        {filtroTurma && (
+          <button className="btn pequeno" onClick={() => { previa.recarregar(); setRenumerarAberto(true); }}
+                  title={travado ? 'Travado: a turma já tem notas ou chamadas lançadas' : 'Refaz os números de chamada em ordem alfabética (só no começo do ano)'}>
+            {travado && <Lock size={12} style={{ verticalAlign: '-1px', marginRight: 4 }} />}Renumerar chamada
+          </button>
+        )}
         <small className="cinza">{ativos} alunos ativos em {ano}</small>
       </div>
+      {renumerarAberto && (
+        <ModalRenumerar turma={rotulo[filtroTurma] || ''} turmaId={Number(filtroTurma)} previa={previa}
+                        fechar={() => setRenumerarAberto(false)} aoConcluir={() => { setRenumerarAberto(false); recarregar(); previa.recarregar(); }} />
+      )}
       <table className="tabela">
         <thead><tr><th className="num">Nº</th><th>Nome</th><th>RA</th><th>Turma</th><th>Situação</th><th></th></tr></thead>
         <tbody>
