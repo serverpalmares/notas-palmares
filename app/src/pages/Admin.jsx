@@ -3,6 +3,7 @@ import { rpc, tabela, gravar } from '../lib/supabase';
 import { useDados, useToast, Carregando, Erro } from '../ui';
 import { ir, dataHoraBR, pct } from '../util';
 import { useSessao } from '../lib/sessao';
+import Auditoria from './Auditoria';
 
 // ============================================================
 // Administração — mesmo layout e funções da v0.1, sobre o banco v0.2
@@ -558,49 +559,5 @@ function Importacao() {
 }
 
 /* ------------------------------ Auditoria ------------------------------ */
-const TABELAS_AUDITADAS = ['notas', 'ajustes', 'avaliacoes', 'pacotes', 'matriculas', 'frequencia', 'usuarios', 'atribuicoes', 'coord_series', 'coord_areas', 'periodos', 'diarios', 'ver_como'];
-
-function Auditoria() {
-  const [filtro, setFiltro] = useState('');
-  const a = useDados(() => tabela('auditoria', (q) => {
-    let r = q.select('*, usuarios(nome, email)').order('created_at', { ascending: false }).limit(300);
-    if (filtro) r = r.eq('tabela', filtro);
-    return r;
-  }), [filtro]);
-  return (
-    <div>
-      <div className="filtros">
-        <select value={filtro} onChange={(e) => setFiltro(e.target.value)}>
-          <option value="">Todas as alterações</option>
-          {TABELAS_AUDITADAS.map((t) => <option key={t}>{t}</option>)}
-        </select>
-        <small className="cinza">últimas 300</small>
-      </div>
-      {a.carregando && !a.dados ? <Carregando /> : a.erro ? <Erro msg={a.erro} /> : (
-        <table className="tabela auditoria">
-          <thead><tr><th>Quando</th><th>Usuário</th><th>Tabela</th><th>Operação</th><th>Chave</th><th>Antes → Depois</th></tr></thead>
-          <tbody>
-            {a.dados.map((x) => (
-              <tr key={x.id}>
-                <td>{dataHoraBR(x.created_at)}</td>
-                <td>{x.usuarios?.email || ''}</td>
-                <td>{x.tabela}</td><td>{x.operacao}</td>
-                <td><code>{x.registro_id}</code></td>
-                <td><code>{resumo(x.dados_antes, x.dados_depois)}</code></td>
-              </tr>
-            ))}
-            {!a.dados.length && <tr><td colSpan={6} className="vazio">Nenhuma alteração registrada{filtro ? ` em ${filtro}` : ''}.</td></tr>}
-          </tbody>
-        </table>
-      )}
-    </div>
-  );
-}
-
-function resumo(antes, depois) {
-  if (!antes) return JSON.stringify(depois)?.slice(0, 160);
-  if (!depois) return 'excluído: ' + JSON.stringify(antes).slice(0, 140);
-  const mud = Object.keys(depois).filter((k) => !/updated_at|created_at|atualizado_em|criado_em/.test(k) && JSON.stringify(antes[k]) !== JSON.stringify(depois[k]));
-  return mud.map((k) => `${k}: ${JSON.stringify(antes[k])} → ${JSON.stringify(depois[k])}`).join('; ');
-}
+// Tela, filtros e exportação em ./Auditoria.jsx
 
