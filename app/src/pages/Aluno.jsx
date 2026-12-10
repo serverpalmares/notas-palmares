@@ -221,7 +221,7 @@ function Boletim({ dados }) {
                 </td>
                 <td className="c">{media(m.rec_final)}</td>
                 <td className="c">{media(m.conselho_final)}</td>
-                <td className={`c nota final ${abaixo(m.resultado_final) ? 'abaixo' : ''}`}>{media(m.resultado_final)}</td>
+                <td className={`c nota final ${abaixo(m.resultado_final) || m.reprovado ? 'abaixo' : ''}`}>{media(m.resultado_final)}{m.reprovado && <small className="parcial" title="Bimestre abaixo de 50: só o conselho final com nota 50 ou mais aprova"> reprovado</small>}</td>
                 <td className="c cinza">{faltasDe(m) || ''}</td>
               </tr>,
               ...(detalhado ? LINHAS_DET.map(([campo, rot]) => (

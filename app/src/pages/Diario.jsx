@@ -969,7 +969,8 @@ function Anual({ diarioId }) {
               const abaixoMedia = a.media_anual != null && Number(a.media_anual) < 50;
               const sit = !atv ? (SITUACAO[a.situacao] || a.situacao)
                 : a.resultado_final == null ? 'Em aberto'
-                : Number(a.resultado_final) >= 50 ? 'Na média'
+                : a.reprovado ? 'Reprovado (bimestre devido)'
+                : Number(a.resultado_final) >= 50 ? (a.conselho_final != null && (a.devidos > 0 || Number(a.media_anual) < 50) ? 'Aprovado pelo conselho' : 'Na média')
                 : a.rec_final == null && a.conselho_final == null && a.bimestres === 4 ? 'Em recuperação final' : 'Abaixo da média';
               return (
                 <tr key={a.matricula_id} className={atv ? '' : 'inativo'}>
@@ -992,7 +993,7 @@ function Anual({ diarioId }) {
                     {media(a.resultado_final)}
                     {ORIGEM_FINAL[a.origem] && <span className={`origem o-${a.origem}`} title={ORIGEM_FINAL[a.origem][1]}>{ORIGEM_FINAL[a.origem][0]}</span>}
                   </td>
-                  <td className={`res ${atv ? corMedia(a.resultado_final) : ''}`}>{sit}</td>
+                  <td className={`res ${atv ? (a.reprovado ? 'abaixo' : corMedia(a.resultado_final)) : ''}`} title={a.reprovado ? `Bimestres abaixo de 50: ${a.devidos}. Só o conselho final com nota 50 ou mais aprova.` : undefined}>{sit}</td>
                 </tr>
               );
             })}
